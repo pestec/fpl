@@ -25,6 +25,11 @@ is edited when a table is added (the table is already in the `build.py` registry
         run, payload = ctx.latest_json("player_gw", "...")      # read bronze via ctx
         return extract("player_gw", COLS, records, {"bronze_run_ts": lambda _: run.run_ts})
 
+Depending on another table: start `build` with
+`if "x" not in ctx.tables: raise NotImplementedError("silver.<me> needs x")` so the table is
+skipped cleanly while `x` is a stub (a KeyError would crash the build). Tests inject `ctx.tables`
+by hand. Extra bronze files for tests: add `tests/transform/bronze_<name>.py` with `write(run)`.
+
 While `build` raises NotImplementedError the table is skipped. A module with no `COLS` or `PK`
 fails the build, naming the module. The placeholders below are replaced by T4.
 """

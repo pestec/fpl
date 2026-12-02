@@ -13,6 +13,10 @@ Each table module `transform/silver/{table}.py` declares its own schema next to 
                             `SilverValidationError` (use `fail`, `check_unique`). `tables` holds the
                             silver tables built earlier in the same run.
 
+A builder that reads another silver table starts with
+`if "x" not in ctx.tables: raise NotImplementedError("silver.<me> needs x")`, so it is skipped
+cleanly while `x` is still a stub; its tests inject `ctx.tables` by hand.
+
 `build.py` collects these from the modules in its registry (`table_spec`) and calls `validate`; a
 module without `COLS` or `PK` fails the build with an error naming the module. Adding a table edits
 only its own module (and its own tests): never this file or `build.py`. See

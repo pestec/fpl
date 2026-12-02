@@ -99,6 +99,10 @@ def build_silver(data_dir: Path | str | None = None) -> dict[str, TableFingerpri
             except NotImplementedError:
                 log.info("silver.%s: not implemented yet, skipped", name)
                 continue
+            if not spec.cols or not spec.pk:
+                raise SilverValidationError(
+                    name, f"module {module.__name__} built a table but COLS or PK is empty"
+                )
             df = df.sort(spec.pk)
             ctx.tables[name] = validate(spec, df, ctx.tables)
             log.info("silver.%s: %d rows", name, df.height)

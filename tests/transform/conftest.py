@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -14,6 +15,22 @@ from fpl_intel.ingest.bronze import BronzeRun
 FIXTURE_API = Path(__file__).resolve().parents[1] / "fixtures" / "fpl" / "api"
 BASE = "https://fantasy.premierleague.com/api"
 DEFAULT_TS = "20261202T070000Z"
+
+# Extension point: every `bronze_*.py` in this directory that defines `write(run: BronzeRun)` is
+# called by `write_run` inside each bronze run, so a task that needs more bronze files (element
+# summaries, entry picks, ...) adds its own `bronze_<name>.py` and never edits this file.
+BRONZE_HELPER_DIR = Path(__file__).resolve().parent
+
+
+def _bronze_helpers() -> list:
+    helpers = []
+    for path in sorted(BRONZE_HELPER_DIR.glob("bronze_*.py")):
+        spec = importlib.util.spec_from_file_location(f"_bronze_helper_{path.stem}", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        if hasattr(module, "write"):
+            helpers.append(module.write)
+    return helpers
 
 
 def load_bootstrap() -> dict:
@@ -46,6 +63,8 @@ def write_run(
     with BronzeRun("fpl", gw, run_ts, mode, 312597) as run:
         run.write("bootstrap-static.json", _resp(f"{BASE}/bootstrap-static/", boot))
         run.write("fixtures.json", _resp(f"{BASE}/fixtures/", fx))
+        for helper in _bronze_helpers():
+            helper(run)
 
 
 @pytest.fixture

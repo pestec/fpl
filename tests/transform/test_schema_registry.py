@@ -14,7 +14,8 @@ from fpl_intel.transform.schemas import I32, UTF8, SilverValidationError, col, f
 
 from .conftest import load_bootstrap, write_run
 
-# Pinned from main before the T3b refactor, built from the recorded fixtures at DEFAULT_TS.
+# Pinned from main at T3b. Update only when a contract change intentionally changes silver output,
+# and say so in the commit message.
 CORE_FINGERPRINTS = {
     "teams": (20, "05e73b19108024d1befcafa4aa3847009564c57319a6f4814fb046dcb1021f44"),
     "gameweeks": (38, "6a874b9ed63eaaa9b725e0db33be282ff054d1499af2846b1ca7bd7ce55c46e2"),
@@ -22,21 +23,37 @@ CORE_FINGERPRINTS = {
     "fixtures": (380, "6a9a5b800b1560dfb8d20830ace53e52159fc885a61fbe6c7f26d456188c389a"),
     "prices_daily": (50, "648e79c764e0f0a6624bc4ab91184e707a2d9a5af96fc4367b3f169f85ccb0b5"),
 }
-STUBS = ["player_gw", "team_gw", "my_entry_gw", "my_squad", "top100_picks"]
+
+
+def _stub_names() -> list[str]:
+    """Registered modules that have not declared columns yet (placeholders awaiting T4/T5)."""
+    return [n for n, m in SILVER_TABLES.items() if not m.COLS]
+
+
+def _assert_stubs_skipped() -> None:
+    stubs = _stub_names()
+    built = set(build_silver())
+    assert not set(stubs) & built
+    assert built == set(SILVER_TABLES) - set(stubs)
 
 
 def test_core_fingerprints_unchanged_by_refactor(bronze) -> None:
     prints = build_silver()
-    assert {k: (v.rows, v.sha256) for k, v in prints.items()} == CORE_FINGERPRINTS
+    core = {k: (v.rows, v.sha256) for k, v in prints.items() if k in CORE_FINGERPRINTS}
+    assert core == CORE_FINGERPRINTS
 
 
 def test_every_registered_module_declares_cols_and_pk() -> None:
     for name, module in SILVER_TABLES.items():
         spec = schemas.table_spec(name, module)
-        if name in STUBS:
-            assert spec.cols == {} and spec.pk == []  # placeholders until T4/T5
+        if not spec.cols:
+            assert spec.pk == []  # stub placeholders until T4/T5
         else:
-            assert spec.cols and spec.pk and set(spec.pk) <= set(spec.cols)
+            assert spec.pk and set(spec.pk) <= set(spec.cols)
+
+
+def test_core_tables_are_not_stubs() -> None:
+    assert not set(CORE_FINGERPRINTS) & set(_stub_names())
 
 
 def test_shared_files_have_no_per_table_entries() -> None:
@@ -45,7 +62,17 @@ def test_shared_files_have_no_per_table_entries() -> None:
 
 
 def test_stubs_stay_skipped(bronze) -> None:
-    assert not set(STUBS) & set(build_silver())
+    assert _stub_names()  # at least one stub still unimplemented on this branch
+    _assert_stubs_skipped()
+
+
+def test_stub_checks_survive_a_stub_becoming_implemented(bronze, monkeypatch) -> None:
+    stub = _stub_names()[0]
+    monkeypatch.setitem(SILVER_TABLES, stub, _fake_module())
+    assert stub not in _stub_names()
+    assert build_silver()[stub].rows == 20
+    test_every_registered_module_declares_cols_and_pk()
+    _assert_stubs_skipped()
 
 
 # --- a new table needs no edits to schemas.py / build.py ---------------------
@@ -132,3 +159,50 @@ def test_teams_strength_declared_nullable_but_key_required(data_dir) -> None:
     write_run(bootstrap=boot)
     with pytest.raises(SilverValidationError, match="missing required API field.*strength"):
         build_silver()
+
+
+# --- guards and extension points ---------------------------------------------
+def test_built_module_with_empty_cols_or_pk_fails_naming_module(bronze, monkeypatch) -> None:
+    mod = _fake_module(COLS={}, PK=[], build=lambda ctx: pl.DataFrame())
+    mod.__name__ = "fake_table"
+    monkeypatch.setitem(SILVER_TABLES, "fake_table", mod)
+    with pytest.raises(SilverValidationError, match="fake_table.*COLS or PK is empty"):
+        build_silver()
+
+
+def test_dependent_table_is_skipped_while_its_dependency_is_a_stub(bronze, monkeypatch) -> None:
+    def _stub_build(ctx):
+        raise NotImplementedError("silver.fake_stub")
+
+    def _dependent_build(ctx):
+        if "fake_stub" not in ctx.tables:
+            raise NotImplementedError("silver.fake_dep needs fake_stub")
+        raise AssertionError("must not run")
+
+    stub = _fake_module(COLS={}, PK=[], build=_stub_build)
+    dep = _fake_module(build=_dependent_build)
+    monkeypatch.setitem(SILVER_TABLES, "fake_stub", stub)
+    monkeypatch.setitem(SILVER_TABLES, "fake_dep", dep)
+    built = build_silver()
+    assert "fake_stub" not in built and "fake_dep" not in built
+    assert set(CORE_FINGERPRINTS) <= set(built)
+
+
+def test_bronze_helpers_are_discovered(data_dir, tmp_path, monkeypatch) -> None:
+    from fpl_intel.ingest.bronze import list_runs
+
+    from . import conftest
+
+    code = "\n".join(
+        [
+            "from tests.transform.conftest import BASE, _resp",
+            "def write(run):",
+            "    run.write('extra.json', _resp(BASE + '/extra/', {'ok': 1}))",
+            "",
+        ]
+    )
+    (tmp_path / "bronze_extra.py").write_text(code, encoding="utf-8")
+    monkeypatch.setattr(conftest, "BRONZE_HELPER_DIR", tmp_path)
+    write_run()
+    (run,) = list_runs()
+    assert any("extra.json" in str(f) for f in run.files)
