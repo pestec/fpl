@@ -15,6 +15,10 @@ Order (owner, 2026-12-02): contracts → T3b → **T4, T5 and T2b in parallel** 
 Every task branches from `main` and is merged into `main` after a qa-reviewer PASS.
 Status: T1, T2, T3 merged.
 
+**Parallel frontend track (owner, 2026-12-02):** F1 (Streamlit skeleton) runs alongside the backend
+tasks, is owned by **frontend-engineer** and never blocks T4, T5, T2b or T6. It has no file overlap
+with them; if a merge conflict appears, the backend task merges first and F1 rebases onto main.
+
 ## T1 — HTTP client, bronze writer/reader, recorded fixtures
 - **Owner:** backend-engineer · **Depends on:** none
 - **Files:** `src/fpl_intel/paths.py`, `src/fpl_intel/ingest/http.py`, `src/fpl_intel/ingest/bronze.py`,
@@ -123,6 +127,50 @@ Status: T1, T2, T3 merged.
     transaction that also drops `silver.*` tables no longer produced. Tests: a failure injected during
     the Parquet write leaves the previous `data/silver/` and DuckDB tables intact; a stale DuckDB
     table is dropped; leftover `silver.tmp-*` is cleaned; fingerprints unchanged.
+
+## F1 — Streamlit app skeleton (parallel frontend track)
+- **Owner:** frontend-engineer · **Depends on:** T3 (merged) · **Parallel with:** T3b, T4, T5, T2b ·
+  **Blocks:** nothing. Not part of the phase 1 gate.
+- **Files (only these):** `app/**` (Streamlit entry `app/Home.py` + `app/pages/*`),
+  `src/fpl_intel/report/data_access.py` (the **only** file under `src/` it may touch),
+  `tests/app/**`, `tests/report/**`, `Makefile` (`app` target only), `pyproject.toml`/`uv.lock`
+  (`uv add streamlit` and, if needed, one chart library; pulled forward from phase 3 by the owner).
+  Not `transform/`, `ingest/`, `schemas.py`, `tests/transform/`, `tests/conftest.py`, `config/`, `docs/`.
+- **Data access (`report/data_access.py`):**
+  - The app reads data **only** through this module; pages never open Parquet, DuckDB or JSON.
+  - Functions return Polars frames shaped as the silver contract (`docs/contracts/silver.md`) tables:
+    `teams()`, `players()`, `fixtures()`, `gameweeks()`, `player_gw(player_id=None)`, `my_squad()`.
+  - **Source per table:** read the silver Parquet under `silver_dir()` (`fpl_intel.paths`) when that
+    table exists. Until phase 1 merges, a table that isn't built (`player_gw`, `my_squad`, ...) falls
+    back to the recorded fixtures under `tests/fixtures/fpl/api/`, mapped to the silver columns it can
+    fill. Columns it can't fill (e.g. `purchase_price`, `sell_price` before T5) are null, never
+    guessed. Every function also reports its source (`silver` or `recorded fixtures (GW13)`), and the
+    page shows it.
+  - `FPL_APP_SOURCE=silver|fixtures|auto` (default `auto`, as above) forces a source; this lets tests
+    and demos run without a silver build.
+  - Read-only. No network, no writes, no imports from `fpl_intel.transform` or `fpl_intel.ingest`
+    (only `fpl_intel.paths`). When T4/T5 land, only the source switch changes, not the pages.
+- **Pages:**
+  - **My squad:** team 312597's 15 players (id from `config/team.yaml`): position, club, price, XI/bench
+    order, captain/vice, status/news; purchase and sell price columns shown as "pending (T5)" while
+    null.
+  - **Player explorer:** filters by position, club and price range; a sortable table of season stats
+    from `players` (points, minutes, goals, assists, xG, xA, ICT, form, ownership...); selecting a
+    player shows a per-match history chart from `player_gw` (points and xG/xA per gw, with minutes).
+  - **Fixtures:** fixture list by gw with difficulty; filter by club and gw range; results where finished.
+  - Display only what the data contains: filtering, sorting and charting are fine; no derived model
+    numbers. Plain and fast; no external CDNs or trackers. The wording never implies the app acts on
+    the FPL account.
+- **`make app`:** `uv run streamlit run app/Home.py` (replaces the stub).
+- **Acceptance:**
+  - `data_access` tests: each function returns the contract columns/dtypes from the recorded fixtures;
+    `auto` picks silver when a Parquet file exists (build one in `tmp_path`) and fixtures otherwise;
+    missing values are null; source label correct; no network.
+  - Page smoke tests with `streamlit.testing.v1.AppTest`: each page runs without exceptions on the
+    recorded fixtures; filters change the row count; the player chart renders for a player with
+    history; my squad shows 15 rows.
+  - `make test` and `make lint` green. Report how to view it (`make app`, URL) and any silver
+    contract gaps the pages hit.
 
 ## T6 — Gate: end-to-end offline replay + live run
 - **Owner:** backend-engineer (test), ops-runner (live run), qa-reviewer (gate review) · **Depends on:** T2b, T4, T5
