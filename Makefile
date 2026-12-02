@@ -42,7 +42,7 @@ fmt:
 ingest:
 	$(error make ingest: not implemented yet - phase 1)
 build:
-	$(error make build: not implemented yet - phase 1)
+	uv run python -m fpl_intel.transform.build
 project:
 	$(error make project: not implemented yet - phase 2)
 sim:
