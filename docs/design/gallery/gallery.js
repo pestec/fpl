@@ -247,7 +247,7 @@
   function tokenHTML(p, opts) {
     var badge = p.cap === "C" ? "<span class='t-badge c' aria-hidden='true'>C</span>" : p.cap === "V" ? "<span class='t-badge v' aria-hidden='true'>V</span>" : "";
     var flag = p.flag ? "<span class='t-flag badge badge--risk' aria-hidden='true'><span class='diamond'></span>" + p.flag + "</span>" : "";
-    return badge + flag + "<div class='t-name'>Player " + p.id + "</div><div class='t-fix'>" + p.club + " · vs " + p.fix +
+    return badge + flag + "<div class='t-name'>Player " + p.id + "</div><div class='t-fix'>vs " + p.fix +
       "</div><div class='t-xp'><b>" + fmt1(p.mean) + "</b> · " + p.p10 + "–" + p.p90 + "</div>";
   }
   function tokenLabel(p, wasId) {
@@ -339,7 +339,7 @@
       var r = reduced();
       Object.keys(affected).forEach(function (baseId) {
         var btn = $('.token[data-base="' + baseId + '"]');
-        if (r) { paintToken(btn, baseId, key); return; }
+        if (r) { btn.classList.remove("anim-exit", "anim-enter"); paintToken(btn, baseId, key); return; }
         btn.classList.remove("anim-enter");
         btn.classList.add("anim-exit");
         setTimeout(function () {

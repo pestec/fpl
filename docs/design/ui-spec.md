@@ -716,6 +716,12 @@ Target: WCAG 2.2 AA.
 | on-accent #14171C on accent | 8.40 | | | primary button label |
 | text on pitch #1C2A24 | 12.96 | | | pitch tokens |
 | text on FDR 1–5 | 7.45 / 9.25 / 9.05 / 8.55 / 7.30 | | | fixture cells |
+| good on its own tint (badge, "best" cell) | 6.13 (on #1F313F) | | | measured in the gallery |
+| bad on its own tint (badge, delta) | 5.12 (on #3C3030) | | | measured in the gallery; lowest semantic pair, keep the tint at ≤ 16 % |
+| risk on its own tint | 9.14 (on #323224) | | | measured in the gallery |
+
+Measured in Chrome from rendered colours (tints composited over the card) during the D1 review: all
+29 sampled text and edge pairs pass AA; the only pair under 4.5 is disabled text (3.55, exempt).
 
 ### 8.2 Non-text contrast
 - Control edges `#737E90`: 4.03:1 on bg, 4.38:1 on well, 3.47:1 on overlay (≥ 3:1).
