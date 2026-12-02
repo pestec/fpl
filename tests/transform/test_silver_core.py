@@ -132,7 +132,7 @@ def test_duplicate_player_id(data_dir) -> None:
 def test_null_player_id(data_dir) -> None:
     boot = load_bootstrap()
     boot["elements"][0]["id"] = None
-    fails("players", bootstrap=boot)
+    fails(r"silver\.players: schema - player_id: not_nullable", bootstrap=boot)
 
 
 def test_unknown_team_and_bad_position_and_cost(data_dir) -> None:

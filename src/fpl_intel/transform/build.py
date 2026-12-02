@@ -10,18 +10,18 @@ import hashlib
 import json
 import logging
 import os
-from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from types import ModuleType
 
 import duckdb
 import polars as pl
 
 from fpl_intel.paths import data_dir, duckdb_path, silver_dir
 from fpl_intel.transform.context import BuildContext
-from fpl_intel.transform.schemas import PRIMARY_KEYS, SilverValidationError, validate
+from fpl_intel.transform.schemas import SilverValidationError, table_spec, validate
 from fpl_intel.transform.silver import (
     fixtures,
     gameweeks,
@@ -39,19 +39,21 @@ log = logging.getLogger("fpl_intel.silver")
 
 MANIFEST_NAME = "_manifest.json"
 
-# Build order matters: builders read earlier tables from ctx.tables. Unimplemented builders raise
-# NotImplementedError and are skipped, so T4/T5 only fill in their own modules.
-SILVER_TABLES: dict[str, Callable[[BuildContext], pl.DataFrame]] = {
-    "teams": teams.build,
-    "gameweeks": gameweeks.build,
-    "players": players.build,
-    "fixtures": fixtures.build,
-    "prices_daily": prices_daily.build,
-    "player_gw": player_gw.build,
-    "team_gw": team_gw.build,
-    "my_entry_gw": my_entry_gw.build,
-    "my_squad": my_squad.build,
-    "top100_picks": top100_picks.build,
+# Build order matters: builders read earlier tables from ctx.tables. This is the only per-table
+# thing in this file; columns, keys and checks live in each module (COLS / PK / CHECKS).
+# Unimplemented builders raise NotImplementedError and are skipped, so T4/T5 only fill in their
+# own modules.
+SILVER_TABLES: dict[str, ModuleType] = {
+    "teams": teams,
+    "gameweeks": gameweeks,
+    "players": players,
+    "fixtures": fixtures,
+    "prices_daily": prices_daily,
+    "player_gw": player_gw,
+    "team_gw": team_gw,
+    "my_entry_gw": my_entry_gw,
+    "my_squad": my_squad,
+    "top100_picks": top100_picks,
 }
 
 
@@ -90,14 +92,15 @@ def build_silver(data_dir: Path | str | None = None) -> dict[str, TableFingerpri
     """
     with _data_dir_override(data_dir):
         ctx = BuildContext()
-        for name, builder in SILVER_TABLES.items():
+        for name, module in SILVER_TABLES.items():
+            spec = table_spec(name, module)  # fails loudly if COLS / PK are missing
             try:
-                df = builder(ctx)
+                df = module.build(ctx)
             except NotImplementedError:
                 log.info("silver.%s: not implemented yet, skipped", name)
                 continue
-            df = df.sort(PRIMARY_KEYS[name])
-            ctx.tables[name] = validate(name, df, ctx.tables)
+            df = df.sort(spec.pk)
+            ctx.tables[name] = validate(spec, df, ctx.tables)
             log.info("silver.%s: %d rows", name, df.height)
         return _write(ctx.tables)
 
