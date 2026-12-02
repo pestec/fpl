@@ -10,6 +10,7 @@ dependencies = [
     "polars>=1.10",
     "pydantic>=2.9",
     "pyyaml>=6.0",
+    "streamlit>=1.68.0",
 ]
 # Heavier dependencies are added by the phase that needs them:
 # pandera (phase 1), pulp + streamlit (phase 3), optuna + mlflow (phase 4),

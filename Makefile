@@ -53,7 +53,7 @@ sim:
 report:
 	$(error make report: not implemented yet - phase 3)
 app:
-	$(error make app: not implemented yet - phase 3)
+	uv run streamlit run app/Home.py
 grade:
 	$(error make grade: not implemented yet - phase 4)
 backtest:
