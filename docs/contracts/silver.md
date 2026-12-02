@@ -205,8 +205,10 @@ so this is the best available derivation.
 `active_chip Utf8 (nullable)`, `event_transfers Int32`, `event_transfers_cost Int32`, `bronze_run_ts`.
 Keeps one gw per run. **Union** across full runs so history accumulates (if two runs have the same
 gw, the later run wins for that gw). **No manager or team names in silver.**
-**Checks:** 15 rows per (gw, entry_id); `top_n` entries per gw (from `sources.yaml`); exactly one
-captain per entry; player_id ∈ players.
+**Checks:** 15 rows per (gw, entry_id); entries per gw = the number of distinct entry ids in that
+run's stored standings pages, capped at `top_n` (from `sources.yaml`), so always ≤ `top_n` (bronze
+v1.3 de-duplicates standings, so a run can hold fewer than `top_n`); exactly one captain per entry;
+player_id ∈ players.
 
 ## 3. Determinism (gate)
 `build_silver()` run twice on the same bronze gives identical `{rows, sha256}` for every table
@@ -218,3 +220,5 @@ captain per entry; player_id ∈ players.
   shared machinery; `context.py` documented; select bronze by file only; missing-key rule spelled out;
   ≤2-per-team check on every GW; `n_fixtures` from `fixtures.json` excluding unscheduled; fixture total
   = n(n−1); atomic silver write (tmp dir + swap, one DuckDB transaction).
+- **v1.1a (2026-12-02)** — `top100_picks` entry-count check follows bronze v1.3 standings
+  de-duplication: entries per gw = distinct entry ids in the run's standings, capped at `top_n`.
