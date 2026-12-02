@@ -1,6 +1,6 @@
 # Contract — Bronze layer (FPL API)
 
-Owner: backend-engineer · Phase 1 · Status: **v1 (2026-12-02)**
+Owner: backend-engineer · Phase 1 · Status: **v1.1 (2026-12-02)** — see §8 changelog
 Consumers: `transform/silver/*`, gate tests, ops-runner.
 
 ## 1. Settings: `config/sources.yaml` (new, created in T1)
@@ -10,7 +10,7 @@ fpl:
   user_agent: "fpl-intel/0.1 (personal research)"   # generic, no personal details
   max_requests_per_second: 2.0
   timeout_seconds: 20
-  max_retries: 5            # on 429, 5xx, timeouts, connection errors
+  max_retries: 5            # TOTAL attempts incl. the first; retry on 429, 5xx, timeouts, connection errors
   backoff_base_seconds: 1.0 # sleep = base * 2**attempt (+ jitter <= 0.25 s), honour Retry-After
   top100_league_id: 314     # overall league
   top_n: 100
@@ -74,6 +74,8 @@ data/bronze/fpl/{gw:02d}/{run_ts}/
   "errors": [{"url": "...", "error": "HTTP 404", "attempts": 5}]
 }
 ```
+- If the `with` block raises, the manifest is still written with `complete: false` and one extra
+  error entry `{"url": "", "error": "<ExcType>: <message>", "attempts": 0}`; then the exception re-raises.
 - `complete` is `false` if `errors` is non-empty. A run without `manifest.json` is incomplete
   (crashed) and **readers ignore it**.
 - `path` is relative to the run directory, with forward slashes.
@@ -82,7 +84,7 @@ data/bronze/fpl/{gw:02d}/{run_ts}/
 `src/fpl_intel/ingest/http.py`
 - `class ThrottledClient` wraps `httpx.Client`: `get(url) -> httpx.Response`; enforces
   `max_requests_per_second` (min interval between request starts), retries with exponential back-off
-  on 429/5xx/timeout/connect errors, raises `FetchError` after `max_retries`. GET only. Accepts an
+  on 429/5xx/timeout/connect errors, raises `FetchError` after `max_retries` attempts in total (5 → 1 try + 4 retries, 4 back-offs). GET only. Accepts an
   injectable `transport` (for `httpx.MockTransport` in tests) and an injectable `sleep` function so
   tests don't wait.
 
@@ -115,15 +117,30 @@ data/bronze/fpl/{gw:02d}/{run_ts}/
 
 ## 7. Recorded fixtures (offline tests)
 `tests/fixtures/fpl/api/` mirrors the URL path after `/api/`, for example
-`bootstrap-static.json`, `fixtures.json`, `element-summary/1.json`, `entry/312597/history.json`,
-`entry/312597/event/13/picks.json`, `leagues-classic/314/standings/page-1.json`, `event/13/live.json`.
+`bootstrap-static.json`, `fixtures.json`, `element-summary/1.json`, `entry/312597/entry.json`,
+`entry/312597/history.json`, `entry/312597/transfers.json`, `entry/312597/event/13/picks.json`,
+`leagues-classic/314/standings/page-1.json`, `event/13/live.json`.
+- **URL → fixture file:** take the path after `/api/`, strip the trailing slash, append `.json`.
+  Exceptions: `entry/{id}/` (the entry itself) → `entry/{id}/entry.json`;
+  `leagues-classic/{league}/standings/?page_standings=N` → `leagues-classic/{league}/standings/page-N.json`.
+  Any other query string → 404.
 - Recorded once from the live API (GW13, Dec 2026) by `tests/fixtures/fpl/record_fixtures.py`
   (not collected by pytest; network, run manually).
 - Trimmed: bootstrap `elements` cut to the team 312597 squad, the players in the recorded top-N
   picks and at least one player per club. element-summary/live only for those. `teams`,
   `events` and `fixtures` are **not** trimmed (the 20-team and 10-per-GW checks need them).
 - Top-N trimmed to 3 entries (tests set `top_n=3`). Standings `has_next=false`.
-- Personal names scrubbed (`player_name`, `player_first_name`, `player_last_name`,
-  `entry_name` → `"REDACTED"`).
+- Personal details scrubbed to `"REDACTED"`, wherever these keys appear: `player_name`,
+  `player_first_name`, `player_last_name`, `entry_name`. In `entry/{id}/entry.json` also the top-level
+  team `name` and the region fields `player_region_name`, `player_region_iso_code_short`,
+  `player_region_iso_code_long` (`player_region_id` → `0`). Never scrub `name` elsewhere: in
+  bootstrap it is a club or event name.
 - `tests/conftest.py` provides `fpl_mock_transport` (serves the fixtures by URL path) and
-  `bronze_from_fixtures(tmp_path)` (builds a full bronze run under `FPL_DATA_DIR=tmp_path`).
+  a `data_dir` fixture (monkeypatches `FPL_DATA_DIR` to `tmp_path`) — both in **T1**.
+- `bronze_from_fixtures(tmp_path)` (builds a full bronze run under `FPL_DATA_DIR=tmp_path` by calling
+  `ingest("full")` with the mock transport) is added in **T2**, because it needs `fpl_api.ingest()`.
+
+## 8. Changelog
+- **v1.1 (2026-12-02)** — answers to backend-engineer's T1 questions: `max_retries` = total attempts;
+  manifest error entry for an exception inside the block; `entry/{id}/entry.json` fixture path and the
+  URL → file mapping; wider scrubbing (team name, region fields); `bronze_from_fixtures` moved to T2.

@@ -3,11 +3,8 @@
 Source: `docs/phases.md` (Phase 1). Contracts: `docs/contracts/bronze.md`, `docs/contracts/silver.md`.
 All tasks are owned by **backend-engineer** and reviewed by **qa-reviewer** before merge.
 
-Environment note: `make` (ezwinports 4.4.1) is installed but not on the PATH of the current shells.
-Prefix commands with
-`export PATH="/c/Users/Cosmin/AppData/Local/Microsoft/WinGet/Packages/ezwinports.make_Microsoft.Winget.Source_8wekyb3d8bbwe/bin:$PATH"`.
-The PostToolUse hook (`make test-fast`) reports "make: command not found" until Claude Code is restarted
-from a shell that has make on PATH. Ignore that message and run the tests yourself.
+Environment note: `make` is on PATH (Claude Code restarted 2026-12-02). The PostToolUse hook runs
+`uv run pytest -q -x -m "not slow"` after every Edit/Write; a failure there is a real test failure.
 
 ```
 T1 bronze core + fixtures ──► T2 fpl_api ingest ─────────────────────┐
@@ -25,7 +22,8 @@ T1 bronze core + fixtures ──► T2 fpl_api ingest ────────�
   `tests/conftest.py` (`fpl_mock_transport` fixture), `tests/ingest/test_http.py`, `tests/ingest/test_bronze.py`.
 - **Acceptance:**
   - Throttle: N requests through a fake clock take at least (N-1)/rate seconds (injected sleep/clock, no real waiting).
-  - Retry: 503, 503, 200 → success after 2 back-offs; 429 honours Retry-After; 5 failures → `FetchError`.
+  - Retry: 503, 503, 200 → success after 2 back-offs; 429 honours Retry-After; 5 failures → `FetchError`
+    (`max_retries` = total attempts, so exactly 5 requests are made).
   - Only GET; the User-Agent comes from config; timeout set.
   - BronzeRun writes exact bytes, refuses overwrite (`FileExistsError`), writes the manifest with a correct sha256,
     and writes the manifest with `complete=false` when the block raises.
@@ -35,7 +33,8 @@ T1 bronze core + fixtures ──► T2 fpl_api ingest ────────�
 
 ## T2 — `ingest/fpl_api.py` + `make ingest` / `make ingest-daily`
 - **Owner:** backend-engineer · **Depends on:** T1
-- **Files:** `src/fpl_intel/ingest/fpl_api.py`, `Makefile` (ingest, ingest-daily targets), `tests/ingest/test_fpl_api.py`.
+- **Files:** `src/fpl_intel/ingest/fpl_api.py`, `Makefile` (ingest, ingest-daily targets), `tests/ingest/test_fpl_api.py`,
+  `tests/conftest.py` (add `bronze_from_fixtures`, bronze contract §7).
 - **Acceptance:**
   - `ingest("full", client=<mock>)` against the recorded fixtures writes the full layout of bronze contract §3:
     every element-summary for bootstrap elements, picks for every gw in history, top-N picks and transfers, live for current gw.
