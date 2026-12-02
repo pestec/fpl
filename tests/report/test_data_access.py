@@ -113,3 +113,17 @@ def test_finished_fixtures_have_scores():
         fx.filter(pl.col("gw") >= 14)["team_h_score"].null_count()
         == fx.filter(pl.col("gw") >= 14).height
     )
+
+
+@pytest.mark.parametrize("table", list(da.SCHEMAS))
+def test_schema_matches_silver_module_cols(table):
+    """Drift guard: data_access.SCHEMAS must equal the silver module's COLS (test side only)."""
+    import importlib
+
+    mod = importlib.import_module(f"fpl_intel.transform.silver.{table}")
+    cols = getattr(mod, "COLS", None)
+    if not cols:
+        pytest.skip(f"silver.{table} COLS is empty; this becomes strict once T4/T5 merge")
+    got = {name: getattr(spec, "dtype", spec) for name, spec in cols.items()}
+    assert list(got) == list(da.SCHEMAS[table])
+    assert got == da.SCHEMAS[table]

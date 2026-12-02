@@ -53,7 +53,7 @@ sim:
 report:
 	$(error make report: not implemented yet - phase 3)
 app:
-	uv run streamlit run app/Home.py
+	uv run streamlit run app/Home.py --browser.gatherUsageStats false
 grade:
 	$(error make grade: not implemented yet - phase 4)
 backtest:

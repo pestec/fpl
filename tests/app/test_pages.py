@@ -100,3 +100,14 @@ def test_fixtures_show_results_for_finished_only():
     late = df[df["gw"] >= 14]
     assert (early["result"] != "").all()
     assert (late["result"] == "").all()
+
+
+def test_my_squad_empty_state(monkeypatch):
+    from fpl_intel.report import data_access as da
+
+    empty = da.my_squad().clear()
+    monkeypatch.setattr(da, "my_squad", lambda: empty)
+    at = AppTest.from_file(str(APP / "pages/1_My_squad.py"), default_timeout=30).run()
+    assert not at.exception
+    assert any("No squad stored" in i.value for i in at.info)
+    assert len(at.dataframe) == 0

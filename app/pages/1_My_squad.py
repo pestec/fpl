@@ -15,6 +15,9 @@ st.caption(f"Data source: my_squad: {da.source('my_squad')}; players: {da.source
 
 PENDING = "pending (T5)"
 squad = da.my_squad()
+if squad.is_empty():
+    st.info("No squad stored yet for this team.")
+    st.stop()
 players = da.players().select("player_id", "web_name", "status", "news")
 clubs = da.teams().select(pl.col("team_id").alias("club_id"), pl.col("short_name").alias("club"))
 df = (
