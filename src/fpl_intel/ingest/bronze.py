@@ -108,7 +108,14 @@ class BronzeRun:
     def __exit__(self, exc_type, exc, tb) -> None:
         if exc_type is not None:
             self.record_error("", f"{exc_type.__name__}: {exc}", 0)
-        self._write_manifest()
+        try:
+            self._write_manifest()
+        except Exception as write_exc:
+            if exc_type is None:
+                raise
+            # the original exception is already propagating: never mask it
+            if exc is not None:
+                exc.add_note(f"manifest write also failed: {type(write_exc).__name__}: {write_exc}")
         return None  # never swallow the exception
 
 

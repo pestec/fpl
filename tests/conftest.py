@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 import re
 from pathlib import Path
 
@@ -55,3 +56,32 @@ def data_dir(tmp_path, monkeypatch) -> Path:
     """Point FPL_DATA_DIR at a fresh temp directory."""
     monkeypatch.setenv("FPL_DATA_DIR", str(tmp_path))
     return tmp_path
+
+
+def bronze_from_fixtures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch | None = None) -> Path:
+    """Build a full bronze run under FPL_DATA_DIR=tmp_path from the recorded fixtures.
+
+    Runs `ingest("full")` with the mock transport and top_n=3. Returns the run directory.
+    Pass `monkeypatch` (or use the `data_dir` fixture) to keep FPL_DATA_DIR pointed at tmp_path
+    afterwards; otherwise it is restored on return.
+    """
+    from fpl_intel.ingest.fpl_api import ingest
+    from fpl_intel.ingest.http import ThrottledClient
+    from fpl_intel.paths import load_source_settings
+
+    def run() -> Path:
+        settings = {**load_source_settings("fpl"), "top_n": 3}
+        client = ThrottledClient(
+            settings,
+            transport=httpx.MockTransport(_serve),
+            sleep=lambda _s: None,
+            rng=random.Random(0),
+        )
+        return ingest("full", client=client)
+
+    if monkeypatch is not None:
+        monkeypatch.setenv("FPL_DATA_DIR", str(tmp_path))
+        return run()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("FPL_DATA_DIR", str(tmp_path))
+        return run()

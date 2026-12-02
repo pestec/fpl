@@ -102,6 +102,31 @@ def test_exception_writes_incomplete_manifest_and_reraises(data_dir) -> None:
     assert [f["path"] for f in manifest["files"]] == ["bootstrap-static.json"]
 
 
+def test_manifest_write_failure_does_not_mask_original_exception(data_dir, monkeypatch) -> None:
+    def broken(self) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(BronzeRun, "_write_manifest", broken)
+    with (
+        pytest.raises(RuntimeError, match="boom") as info,
+        BronzeRun("fpl", 13, "20261202T070000Z", "full", 1),
+    ):
+        raise RuntimeError("boom")
+    assert any("disk full" in n for n in info.value.__notes__)
+
+
+def test_manifest_write_failure_without_exception_raises(data_dir, monkeypatch) -> None:
+    def broken(self) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(BronzeRun, "_write_manifest", broken)
+    with (
+        pytest.raises(OSError, match="disk full"),
+        BronzeRun("fpl", 13, "20261202T070000Z", "full", 1),
+    ):
+        pass
+
+
 def test_record_error_makes_run_incomplete(data_dir) -> None:
     with BronzeRun("fpl", 13, "20261202T070000Z", "full", 1) as run:
         run.record_error("https://x/y/", "HTTP 404", 1)
