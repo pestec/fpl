@@ -265,7 +265,9 @@ def test_private_leagues_scrubbed_in_entry_fixture() -> None:
     leagues = [lg for group in entry["leagues"].values() if isinstance(group, list) for lg in group]
     assert leagues
     private = [lg for lg in leagues if lg.get("league_type") == "x"]
+    assert private
     for lg in private:
+        assert lg["admin_entry"] == 0
         assert lg["name"] == "REDACTED"
         assert lg.get("short_name") in (None, "REDACTED")
     for lg in leagues:

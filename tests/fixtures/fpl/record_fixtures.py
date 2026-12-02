@@ -58,6 +58,8 @@ def scrub_entry(entry: dict) -> dict:
                 league["name"] = REDACTED
                 if league.get("short_name") is not None:
                     league["short_name"] = REDACTED
+                if "admin_entry" in league:
+                    league["admin_entry"] = 0  # the organiser's entry id identifies a person
     return out
 
 
