@@ -17,6 +17,23 @@ Template:
 
 ---
 
+## 2026-12-02 — Phase 1 — T5 merged (silver my_entry_gw, my_squad, top100_picks)
+- Branch / commits: `worktree-agent-a6fba4e3bd9743b38` (f37fe0b, 4ac3264 merge of main, d2e8be7) →
+  merged to main as b7e6abd; worktree and branch removed.
+- Agent(s): backend-engineer (build), qa-reviewer (PASS).
+- What changed: the three tables + private `silver/_entry.py`, `bronze_entry.py` / `bronze_top100.py`
+  helpers, own tests. Lead exception: `test_schema_registry.py` stub tests now detect "skipped" by
+  `NotImplementedError` (a fake stub replaces the real stubs T4 removed). `data_access.py` unchanged.
+- Evidence: main after merge `make test` 261 passed, 1 skipped; lint green. Full build of all ten tables
+  from the recorded fixtures: teams 20, gameweeks 38, players 50, fixtures 380, prices_daily 50,
+  player_gw 649, team_gw 240, my_entry_gw 13, my_squad 15, top100_picks 45; deterministic. QA
+  hand-checked my_squad 411 (initial 155 → now 157 → sell 156), 124 (57 → 64 → 60), 623 (40 → 39 → 39).
+  sum(now_cost) 990 + bank 39 = 1029 = FPL value at gw 13.
+- Follow-ups (non-blocking): delete the dead skipped test `test_my_squad.py:362`; docstring says
+  contract v1.1 (→ v1.1b); `_check_top100` checks ≤ top_n, not equality with the run's distinct standings
+  entries; `top100_picks` should require full/complete runs.
+- Phase 1 status: T1–T5, T2b, T3b and F1 merged. Next: T6 gate test, then the live run.
+
 ## 2026-12-02 — Phase 1 — T4 merged (silver player_gw + team_gw)
 - Branch / commits: `worktree-agent-a8fadaaebbc192563` (6d4381b) → merged to main as 66e1fbc; worktree
   and branch removed.
