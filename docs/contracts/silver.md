@@ -1,6 +1,6 @@
 # Contract — Silver layer
 
-Owner: backend-engineer · Phase 1 · Status: **v1.1 (2026-12-02)** — see §4 changelog
+Owner: backend-engineer · Phase 1 · Status: **v1.1b (2026-12-02)** — see §4 changelog
 Consumers: phase 2 models (`models/`, `sim/`), phase 3 optimisers/analysis, grading.
 
 ## 0. General rules
@@ -138,7 +138,7 @@ One row per player per match (double GWs give two rows with the same gw).
 | team_id | Int32 | **derived**: fixtures.team_h if was_home else fixtures.team_a (the player's club *at that match*, correct for mid-season moves) |
 | opponent_team_id | Int32 | opponent_team |
 | was_home | Boolean | |
-| fixture_finished | Boolean | from silver fixtures |
+| fixture_finished | Boolean | from silver fixtures. **player_gw includes unfinished (in-progress) matches**; consumers that fit or grade on completed matches must filter `fixture_finished` |
 | minutes, starts, total_points | Int32 | |
 | goals_scored, assists, clean_sheets, goals_conceded, own_goals, penalties_saved, penalties_missed, yellow_cards, red_cards, saves, bonus, bps | Int32 | |
 | defensive_contribution, clearances_blocks_interceptions, recoveries, tackles | Int32 | |
@@ -150,14 +150,18 @@ One row per player per match (double GWs give two rows with the same gw).
 **Checks:** PK unique (one row per player per match); player_id/fixture_id non-null; fixture_id ∈
 fixtures; opponent_team_id equals the other side of the fixture; minutes ∈ [0, 130];
 xG-type columns ≥ 0.
+**Missing input:** if bronze holds no `element-summary/*.json` at all, the build raises
+`SilverValidationError` ("bronze input missing"); it is not skipped (only `NotImplementedError` skips).
 
 ### `team_gw` — PK `(team_id, fixture_id)` — derived from silver `player_gw` + `fixtures`, **finished fixtures only**
-`team_id Int32`, `fixture_id Int32`, `gw Int32`, `kickoff_time Datetime UTC`, `opponent_team_id Int32`,
+`team_id Int32`, `fixture_id Int32`, `gw Int32 (nullable)`, `kickoff_time Datetime UTC (nullable)`, `opponent_team_id Int32`,
 `was_home Boolean`, `goals_for Int32` (fixture score), `goals_against Int32`,
 `xg Float64` (sum of this team's players' `expected_goals` in that fixture),
 `xgc Float64` (= opponent's `xg` in the same fixture), `xa Float64` (sum of expected_assists),
 `n_players Int32` (players with minutes > 0).
 **Checks:** exactly 2 rows per finished fixture; `xgc` equals opponent row's `xg`; goals match fixtures.
+`gw`/`kickoff_time` are nullable only because `fixtures.gw` is (a finished fixture with no gw does not
+happen in the live API); rows are kept so the 2-rows invariant holds, and GW-level consumers filter nulls.
 This is the input for the phase 2 team-strength model ("per-fixture team xG/xGC summed from player
 match histories").
 
@@ -191,8 +195,14 @@ Source: latest `entry/{team_id}/picks/{gw}.json` for the max gw; if that gw's `a
 **Purchase price rule:** take the latest transfer (by `time`) with `element_in == player_id` and
 `event <= gw`, **excluding transfers in Free Hit GWs**; purchase_price = `element_in_cost`,
 purchase_gw = `event`, source `transfer`. If none, the player has been held since `started_event`:
-purchase_price = the player's `value` in `player_gw` at the earliest row with `gw >= started_event`,
-source `initial`.
+purchase_price = the player's `value` in `player_gw` at the earliest row with `gw >= started_event`
+(ties broken by `fixture_id`), purchase_gw = `started_event`, source `initial`. Free Hit GWs are
+collected from `history.chips` **and** every stored picks file's `active_chip`. The current club
+(`max_per_club` check, displayed club) comes from silver `players.team_id`, never `player_gw.team_id`
+(which is the club at the match and differs for mid-season movers).
+**Missing input:** `my_entry_gw`, `my_squad` and `top100_picks` raise `SilverValidationError`
+("bronze input missing") when no full ingest run has stored their files; `my_squad` is skipped
+(`NotImplementedError`) only while `player_gw` or `players` is not built.
 **Checks:** 15 rows; positions 2/5/5/3 (from `rules.yaml squad.positions`); ≤ `max_per_club` per club;
 exactly one captain and one vice; sell_price ≤ max(now_cost, purchase_price) and
 sell_price ≥ min(now_cost, purchase_price). Report (don't assert) whether `sum(now_cost) + bank`
@@ -220,5 +230,9 @@ player_id ∈ players.
   shared machinery; `context.py` documented; select bronze by file only; missing-key rule spelled out;
   ≤2-per-team check on every GW; `n_fixtures` from `fixtures.json` excluding unscheduled; fixture total
   = n(n−1); atomic silver write (tmp dir + swap, one DuckDB transaction).
+- **v1.1b (2026-12-02)** — from the T4/T5 reviews: `team_gw.gw`/`kickoff_time` nullable; `player_gw`
+  includes unfinished matches (filter `fixture_finished`); missing element-summary / entry bronze
+  raises; `my_squad` initial `purchase_gw = started_event`, Free Hit GWs from chips and every picks
+  file, current club from `players.team_id`.
 - **v1.1a (2026-12-02)** — `top100_picks` entry-count check follows bronze v1.3 standings
   de-duplication: entries per gw = distinct entry ids in the run's standings, capped at `top_n`.
