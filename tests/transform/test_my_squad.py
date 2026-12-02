@@ -373,3 +373,35 @@ def test_full_build_skips_my_squad_while_player_gw_is_a_stub(bronze) -> None:
 def test_deterministic(bronze) -> None:
     a, b = squad(), squad()
     assert a.write_csv() == b.write_csv()
+
+
+# --- combined build with the real player_gw --------------------------------------------
+def test_combined_build_with_real_player_gw(bronze) -> None:
+    from .test_schema_registry import CORE_FINGERPRINTS
+
+    first = build_silver()
+    assert set(first) == {
+        "teams", "gameweeks", "players", "fixtures", "prices_daily", "player_gw",
+        "team_gw", "my_entry_gw", "my_squad", "top100_picks",
+    }  # fmt: skip
+    assert {k: (v.rows, v.sha256) for k, v in first.items() if k in CORE_FINGERPRINTS} == (
+        CORE_FINGERPRINTS
+    )
+    df = pl.read_parquet(silver_dir() / "my_squad.parquet")
+    assert df.height == 15
+    validate(SPEC, df, {})
+    r = row(df, 411)
+    assert (r["purchase_source"], r["purchase_price"], r["sell_price"]) == ("initial", 155, 156)
+    # the real player_gw prices the squad exactly like the hand-built one
+    hand = squad().sort("player_id")
+    assert df.drop("bronze_run_ts").equals(hand.drop("bronze_run_ts"))
+    assert build_silver() == first  # determinism, all ten tables
+
+
+def test_combined_build_value_check(bronze) -> None:
+    build_silver()
+    squad_df = pl.read_parquet(silver_dir() / "my_squad.parquet")
+    entry = pl.read_parquet(silver_dir() / "my_entry_gw.parquet").filter(pl.col("gw") == 13)
+    bank, value = entry["bank"][0], entry["value"][0]
+    # reported, not a contract check: on the recorded data FPL's value includes the bank
+    assert squad_df["now_cost"].sum() + bank == value == 1029

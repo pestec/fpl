@@ -30,11 +30,38 @@ def _stub_names() -> list[str]:
     return [n for n, m in SILVER_TABLES.items() if not m.COLS]
 
 
-def _assert_stubs_skipped() -> None:
-    stubs = _stub_names()
+def _record_skips(monkeypatch) -> set[str]:
+    """Wrap every registered builder so the tables that raise NotImplementedError are recorded.
+
+    A table is "skipped" by behaviour (its builder raised NotImplementedError), not by an empty
+    COLS: a real table is also skipped while a dependency is still a stub.
+    """
+    skipped: set[str] = set()
+    for name, module in list(SILVER_TABLES.items()):
+        proxy = ModuleType(module.__name__)
+        for attr in ("COLS", "PK", "CHECKS"):
+            if hasattr(module, attr):
+                setattr(proxy, attr, getattr(module, attr))
+
+        def build(ctx, _name=name, _module=module):
+            try:
+                return _module.build(ctx)
+            except NotImplementedError:
+                skipped.add(_name)
+                raise
+
+        proxy.build = build
+        monkeypatch.setitem(SILVER_TABLES, name, proxy)
+    return skipped
+
+
+def _assert_skips_exactly_the_not_implemented(monkeypatch) -> set[str]:
+    skipped = _record_skips(monkeypatch)
     built = set(build_silver())
-    assert not set(stubs) & built
-    assert built == set(SILVER_TABLES) - set(stubs)
+    assert not skipped & built
+    assert built == set(SILVER_TABLES) - skipped
+    assert set(_stub_names()) <= skipped  # a placeholder (empty COLS) is always skipped
+    return skipped
 
 
 def test_core_fingerprints_unchanged_by_refactor(bronze) -> None:
@@ -61,18 +88,32 @@ def test_shared_files_have_no_per_table_entries() -> None:
         assert not hasattr(schemas, banned)
 
 
-def test_stubs_stay_skipped(bronze) -> None:
-    assert _stub_names()  # at least one stub still unimplemented on this branch
-    _assert_stubs_skipped()
+def _stub_module() -> ModuleType:
+    mod = ModuleType("fake_stub")
+    mod.COLS, mod.PK = {}, []
+
+    def build(ctx):
+        raise NotImplementedError("silver.fake_stub")
+
+    mod.build = build
+    return mod
+
+
+def test_unimplemented_tables_stay_skipped(bronze, monkeypatch) -> None:
+    monkeypatch.setitem(SILVER_TABLES, "fake_stub", _stub_module())  # nothing depends on it
+    assert "fake_stub" in _stub_names()
+    skipped = _assert_skips_exactly_the_not_implemented(monkeypatch)
+    assert "fake_stub" in skipped
 
 
 def test_stub_checks_survive_a_stub_becoming_implemented(bronze, monkeypatch) -> None:
-    stub = _stub_names()[0]
-    monkeypatch.setitem(SILVER_TABLES, stub, _fake_module())
-    assert stub not in _stub_names()
-    assert build_silver()[stub].rows == 20
+    monkeypatch.setitem(SILVER_TABLES, "fake_stub", _stub_module())
+    monkeypatch.setitem(SILVER_TABLES, "fake_stub", _fake_module())  # the stub is filled in
+    assert "fake_stub" not in _stub_names()
+    assert build_silver()["fake_stub"].rows == 20
     test_every_registered_module_declares_cols_and_pk()
-    _assert_stubs_skipped()
+    skipped = _assert_skips_exactly_the_not_implemented(monkeypatch)
+    assert "fake_stub" not in skipped
 
 
 # --- a new table needs no edits to schemas.py / build.py ---------------------
