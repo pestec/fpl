@@ -133,7 +133,10 @@ data/bronze/fpl/{gw:02d}/{run_ts}/
 - Personal details scrubbed to `"REDACTED"`, wherever these keys appear: `player_name`,
   `player_first_name`, `player_last_name`, `entry_name`. In `entry/{id}/entry.json` also the top-level
   team `name` and the region fields `player_region_name`, `player_region_iso_code_short`,
-  `player_region_iso_code_long` (`player_region_id` → `0`). Never scrub `name` elsewhere: in
+  `player_region_iso_code_long` (`player_region_id` → `0`), and for every private league in
+  `leagues.classic[]` and `leagues.h2h[]` (`league_type == "x"`) its `name` and a non-null
+  `short_name`. Public/system leagues (`league_type == "s"`, e.g. overall league 314, club and
+  country leagues) keep their names. Never scrub `name` elsewhere: in
   bootstrap it is a club or event name.
 - `tests/conftest.py` provides `fpl_mock_transport` (serves the fixtures by URL path) and
   a `data_dir` fixture (monkeypatches `FPL_DATA_DIR` to `tmp_path`) — both in **T1**.
@@ -143,4 +146,5 @@ data/bronze/fpl/{gw:02d}/{run_ts}/
 ## 8. Changelog
 - **v1.1 (2026-12-02)** — answers to backend-engineer's T1 questions: `max_retries` = total attempts;
   manifest error entry for an exception inside the block; `entry/{id}/entry.json` fixture path and the
-  URL → file mapping; wider scrubbing (team name, region fields); `bronze_from_fixtures` moved to T2.
+  URL → file mapping; wider scrubbing (team name, region fields, private league names in
+  entry.json); `bronze_from_fixtures` moved to T2.

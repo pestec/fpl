@@ -68,6 +68,8 @@ Slash commands: `/fpl-week`, `/fpl-grade`, `/fpl-news`, `/fpl-experiment`, `/fpl
 - Code-writing agents (`quant-researcher`, `backend-engineer`, `frontend-engineer`) work in their own
   git worktree branch, with tests for every change, and finish with `make test` and `make lint` green.
 - `qa-reviewer` reviews every branch before merge and can block it.
+- **Every task branches from `main`.** Once `qa-reviewer` approves a task, merge it into `main`
+  before starting the next task. Never stack a task branch on another unmerged branch.
 - Stop at each phase gate (`docs/phases.md`) and record the evidence in `docs/progress.md`.
 - **Champion/challenger:** the live model is the champion. Any change (parameter, feature, source,
   model) is a challenger, backtested on 6–8 GWs it hasn't seen plus the season so far. It replaces
@@ -85,7 +87,8 @@ Slash commands: `/fpl-week`, `/fpl-grade`, `/fpl-news`, `/fpl-experiment`, `/fpl
   respect robots.txt and site terms; personal use only.
 - **External sources are optional.** The core model must run on the FPL API alone.
 - Judge the model on calibration and error over 6+ GWs, never on one week's rank.
-- **No `git push`.** Work on branches; the owner merges and pushes. Scheduled runs open PRs.
+- **No `git push`.** Work on branches; QA-approved task branches merge into `main` locally (see
+  "How work is done"); the owner pushes. Scheduled runs open PRs.
 - Don't read `.env` or commit secrets.
 - Tests: pytest, offline (recorded fixtures under `tests/fixtures/`), seeded randomness; mark
   long-running ones `@pytest.mark.slow`.
