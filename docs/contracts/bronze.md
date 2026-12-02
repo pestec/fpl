@@ -1,6 +1,6 @@
 # Contract — Bronze layer (FPL API)
 
-Owner: backend-engineer · Phase 1 · Status: **v1.1 (2026-12-02)** — see §8 changelog
+Owner: backend-engineer · Phase 1 · Status: **v1.2 (2026-12-02)** — see §8 changelog
 Consumers: `transform/silver/*`, gate tests, ops-runner.
 
 ## 1. Settings: `config/sources.yaml` (new, created in T1)
@@ -11,13 +11,17 @@ fpl:
   max_requests_per_second: 2.0
   timeout_seconds: 20
   max_retries: 5            # TOTAL attempts incl. the first; retry on 429, 5xx, timeouts, connection errors
-  backoff_base_seconds: 1.0 # sleep = base * 2**attempt (+ jitter <= 0.25 s), honour Retry-After
+  backoff_base_seconds: 1.0 # sleep = base * 2**attempt (+ jitter <= 0.25 s); with Retry-After: max(backoff, Retry-After)
   top100_league_id: 314     # overall league
   top_n: 100
 ```
 Code reads these. Nothing is hard-coded in modules except defaults that are used only when a key is missing (and that fails loudly instead).
 
 ## 2. Data root
+`src/fpl_intel/paths.py` holds every path and config lookup:
+`REPO_ROOT`, `CONFIG_DIR`, `data_dir()`, `bronze_dir()`, `silver_dir()`, `duckdb_path()`, and
+`load_source_settings(source="fpl") -> dict`, which reads that section of `config/sources.yaml` and
+fails loudly if it is missing. Use these; don't rebuild paths or re-read the YAML elsewhere.
 `fpl_intel.paths.data_dir()` returns `Path(os.environ.get("FPL_DATA_DIR", "<repo>/data"))`.
 Every reader and writer resolves paths through it so tests can point at `tmp_path`.
 - bronze root: `data_dir()/bronze`
@@ -82,11 +86,21 @@ data/bronze/fpl/{gw:02d}/{run_ts}/
 
 ## 5. Python API
 `src/fpl_intel/ingest/http.py`
-- `class ThrottledClient` wraps `httpx.Client`: `get(url) -> httpx.Response`; enforces
-  `max_requests_per_second` (min interval between request starts), retries with exponential back-off
-  on 429/5xx/timeout/connect errors, raises `FetchError` after `max_retries` attempts in total (5 → 1 try + 4 retries, 4 back-offs). GET only. Accepts an
-  injectable `transport` (for `httpx.MockTransport` in tests) and an injectable `sleep` function so
-  tests don't wait.
+- `class ThrottledClient(settings=None, *, transport=None, sleep=time.sleep, clock=time.monotonic,
+  rng=None)` wraps `httpx.Client`: `get(url) -> httpx.Response`; enforces `max_requests_per_second`
+  (min interval between request starts), retries with exponential back-off on 429/5xx/timeout/connect
+  errors, raises `FetchError(url, attempts, reason)` after `max_retries` attempts in total
+  (5 → 1 try + 4 retries, 4 back-offs). GET only. `settings` defaults to
+  `load_source_settings("fpl")`. `transport` (for `httpx.MockTransport`), `sleep` and `clock` are
+  injectable so tests don't wait; `rng` (`random.Random`) is injectable so back-off jitter is seeded
+  in tests.
+- **Non-retryable responses are returned, not raised.** `get()` returns any response that is not
+  429 or 5xx (2xx, 3xx, 404, other 4xx). `FetchError` is raised only when retries are exhausted.
+  **Callers must check `response.status_code`:** a non-2xx response is recorded with
+  `BronzeRun.record_error(url, "HTTP <code>", attempts)` and is **not** written as a bronze file.
+- **Retry-After:** on a retryable response with a `Retry-After` header (seconds or HTTP-date), the
+  sleep is `max(backoff, retry_after)`: the server's wait is honoured and never undercuts the
+  exponential floor.
 
 `src/fpl_intel/ingest/bronze.py`
 - `class BronzeRun(source, gw, run_ts, mode, team_id)`: context manager. `write(rel_path, response)`
@@ -148,3 +162,7 @@ data/bronze/fpl/{gw:02d}/{run_ts}/
   manifest error entry for an exception inside the block; `entry/{id}/entry.json` fixture path and the
   URL → file mapping; wider scrubbing (team name, region fields, private league names in
   entry.json); `bronze_from_fixtures` moved to T2.
+- **v1.2 (2026-12-02)** — records T1 decisions approved by qa-reviewer: `get()` returns non-retryable
+  responses (callers check `status_code`, non-2xx → `record_error`, not written); Retry-After sleep
+  = `max(backoff, retry_after)`; injectable `rng` (and `clock`) on `ThrottledClient`; `paths.py`
+  helpers (`bronze_dir`, `silver_dir`, `duckdb_path`, `load_source_settings`).
