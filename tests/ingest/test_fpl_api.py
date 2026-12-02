@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import random
 from datetime import UTC, datetime
 
@@ -227,18 +228,24 @@ def test_fixtures_failure_aborts_after_bootstrap(data_dir) -> None:
 
 def test_config_driven_ids(data_dir, monkeypatch) -> None:
     monkeypatch.setattr(fpl_api, "load_team_id", lambda: 54837)
+    league_calls: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if "/leagues-classic/" in path:
+            assert path == "/api/leagues-classic/4242/standings/", path  # configured, not 314
+            league_calls.append(path)
+            return _serve(httpx.Request("GET", str(request.url).replace("/4242/", "/314/")))
         return _serve(request)
 
-    client, seen = make_client(handler, top100_league_id=314, top_n=2)
+    client, seen = make_client(handler, top100_league_id=4242, top_n=2)
     run_dir = ingest("full", client=client, now=NOW)
     manifest = manifest_of(run_dir)
-    assert manifest["team_id"] == 54837
+    assert manifest["team_id"] == 54837  # entry 54837 has no fixture: its 404s are expected
     urls = [r.url.path for r in seen]
     assert "/api/entry/54837/" in urls
     assert not any(f"/entry/{TEAM}/" in u for u in urls)
-    assert "/api/leagues-classic/314/standings/" in urls
+    assert league_calls == ["/api/leagues-classic/4242/standings/"]
     paths = {f["path"] for f in manifest["files"]}
     assert len([p for p in paths if p.startswith("top100/picks/")]) == 2  # top_n=2
 
@@ -317,3 +324,226 @@ def test_cli_modes(data_dir, monkeypatch, capsys) -> None:
 def test_invalid_mode_rejected(data_dir) -> None:
     with pytest.raises(ValueError):
         ingest("weekly", client=make_client()[0])  # type: ignore[arg-type]
+
+
+# --- standings guards ---------------------------------------------------------------------------
+
+
+def _standings_handler(page_for):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/standings/"):
+            n = int(request.url.params["page_standings"])
+            return httpx.Response(200, content=json.dumps(page_for(n)).encode())
+        return _serve(request)
+
+    return handler
+
+
+def _page(n: int, rows: list[dict], has_next: bool = True) -> dict:
+    base = fixture_json("leagues-classic/314/standings/page-1.json")
+    return {**base, "standings": {"has_next": has_next, "page": n, "results": rows}}
+
+
+def _asked(seen) -> list[str]:
+    return [r.url.params["page_standings"] for r in seen if r.url.path.endswith("/standings/")]
+
+
+def test_standings_has_next_with_empty_page_stops(data_dir) -> None:
+    rows = fixture_json("leagues-classic/314/standings/page-1.json")["standings"]["results"]
+    handler = _standings_handler(lambda n: _page(n, rows[:2] if n == 1 else []))
+    client, seen = make_client(handler, top_n=10)
+    run_dir = ingest("full", client=client, now=NOW)
+    assert _asked(seen) == ["1", "2"]
+    files = [f["path"] for f in manifest_of(run_dir)["files"]]
+    assert len([p for p in files if p.startswith("top100/picks/")]) == 2
+
+
+def test_standings_has_next_with_all_duplicate_page_stops(data_dir) -> None:
+    rows = fixture_json("leagues-classic/314/standings/page-1.json")["standings"]["results"]
+    handler = _standings_handler(lambda n: _page(n, rows[:2]))
+    client, seen = make_client(handler, top_n=10)
+    ingest("full", client=client, now=NOW)
+    assert _asked(seen) == ["1", "2"]
+
+
+@pytest.mark.parametrize("top_n", [3, 100, 120])
+def test_standings_never_exceed_page_cap(data_dir, top_n) -> None:
+    template = fixture_json("leagues-classic/314/standings/page-1.json")["standings"]["results"][0]
+    # every page offers one brand-new entry and claims there is a next page, forever
+    handler = _standings_handler(
+        lambda n: _page(n, [{**template, "entry": 9_000_000 + n, "id": n}])
+    )
+    client, seen = make_client(handler, top_n=top_n)
+    ingest("full", client=client, now=NOW)
+    cap = math.ceil(top_n / 50) + 2
+    assert len(_asked(seen)) <= cap
+    if top_n >= 100:
+        assert len(_asked(seen)) == cap
+
+
+# --- malformed bodies ---------------------------------------------------------------------------
+
+
+def _replace(path_suffix: str, body: bytes):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith(path_suffix):
+            return httpx.Response(200, content=body)
+        return _serve(request)
+
+    return handler
+
+
+@pytest.mark.parametrize(
+    "body",
+    [b"<html>maintenance</html>", b'{"events": []}', b"[]"],
+    ids=["html", "no-elements", "list"],
+)
+def test_malformed_bootstrap_aborts_under_gw_00(data_dir, body) -> None:
+    client, seen = make_client(_replace("/bootstrap-static/", body))
+    with pytest.raises(IngestAborted):
+        ingest("full", client=client, now=NOW)
+    (run,) = list_runs()
+    assert run.gw == 0 and run.complete is False and run.files == set()
+    (err,) = manifest_of(run.path)["errors"]
+    assert err["error"].startswith("malformed: ") and err["attempts"] == 1
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize("body", [b"not json", b'{"a": 1}'])
+def test_malformed_fixtures_aborts(data_dir, body) -> None:
+    client, seen = make_client(_replace("/fixtures/", body))
+    with pytest.raises(IngestAborted):
+        ingest("full", client=client, now=NOW)
+    (run,) = list_runs()
+    assert run.complete is False and run.files == {"bootstrap-static.json"}
+    (err,) = manifest_of(run.path)["errors"]
+    assert err["error"].startswith("malformed: ")
+    assert not any("/entry/" in str(r.url) for r in seen)
+
+
+@pytest.mark.parametrize("body", [b"not json", b'{"past": []}'])
+def test_malformed_history_skips_picks_but_run_continues(data_dir, body) -> None:
+    client, seen = make_client(_replace("/history/", body))
+    run_dir = ingest("full", client=client, now=NOW)
+    manifest = manifest_of(run_dir)
+    assert manifest["complete"] is False
+    (err,) = manifest["errors"]
+    assert err["url"].endswith(f"/entry/{TEAM}/history/")
+    assert err["error"].startswith("malformed: ") and err["attempts"] == 1
+    paths = {f["path"] for f in manifest["files"]}
+    assert f"entry/{TEAM}/history.json" not in paths
+    assert not any(p.startswith(f"entry/{TEAM}/picks/") for p in paths)
+    assert not any(f"/entry/{TEAM}/event/" in str(r.url) for r in seen)
+    # everything independent of history still ran
+    assert f"entry/{TEAM}/transfers.json" in paths and "element-summary/4.json" in paths
+    assert any(p.startswith("top100/picks/") for p in paths)
+
+
+@pytest.mark.parametrize("body", [b"not json", b'{"standings": {}}'])
+def test_malformed_standings_skips_top100_but_run_continues(data_dir, body) -> None:
+    client, _ = make_client(_replace("/standings/", body))
+    run_dir = ingest("full", client=client, now=NOW)
+    manifest = manifest_of(run_dir)
+    assert manifest["complete"] is False
+    (err,) = manifest["errors"]
+    assert err["error"].startswith("malformed: ")
+    paths = {f["path"] for f in manifest["files"]}
+    assert not any(p.startswith("top100/") for p in paths)
+    assert "element-summary/4.json" in paths and f"entry/{TEAM}/picks/7.json" in paths
+
+
+# --- CLI exit codes -----------------------------------------------------------------------------
+
+
+def _cli(monkeypatch, handler=_serve):
+    real = fpl_api.ingest
+
+    def fake(mode, client=None, now=None):
+        client, _ = make_client(handler)
+        return real(mode, client=client, now=NOW)
+
+    monkeypatch.setattr(fpl_api, "ingest", fake)
+
+
+def test_cli_exit_0_complete(data_dir, monkeypatch, capsys) -> None:
+    _cli(monkeypatch)
+    assert fpl_api.main(["--mode", "full"]) == 0
+    assert "complete=True" in capsys.readouterr().out
+
+
+def test_cli_exit_2_incomplete(data_dir, monkeypatch, capsys) -> None:
+    def handler(request):
+        if request.url.path.endswith("/element-summary/4/"):
+            return httpx.Response(404)
+        return _serve(request)
+
+    _cli(monkeypatch, handler)
+    assert fpl_api.main(["--mode", "full"]) == 2
+    assert "complete=False" in capsys.readouterr().out
+
+
+def test_cli_exit_1_aborted_no_traceback(data_dir, monkeypatch, capsys) -> None:
+    _cli(monkeypatch, _replace("/bootstrap-static/", b"<html>"))
+    assert fpl_api.main(["--mode", "daily"]) == 1
+    err = capsys.readouterr().err
+    assert "ingest aborted" in err and "Traceback" not in err
+
+
+def test_cli_exit_3_unexpected_exception_no_traceback(data_dir, monkeypatch, capsys) -> None:
+    def boom(mode, client=None, now=None):
+        raise RuntimeError("disk on fire")
+
+    monkeypatch.setattr(fpl_api, "ingest", boom)
+    assert fpl_api.main(["--mode", "daily"]) == 3
+    err = capsys.readouterr().err
+    assert "RuntimeError: disk on fire" in err and "Traceback" not in err
+
+
+def test_cli_exit_3_when_run_directory_exists(data_dir, monkeypatch, capsys) -> None:
+    _cli(monkeypatch)
+    assert fpl_api.main(["--mode", "daily"]) == 0
+    assert fpl_api.main(["--mode", "daily"]) == 3  # same-second run collides
+    assert "FileExistsError" in capsys.readouterr().err
+
+
+# --- default client path ------------------------------------------------------------------------
+
+
+def _patch_default_client(monkeypatch, handler) -> list[ThrottledClient]:
+    built: list[ThrottledClient] = []
+    real_cls = ThrottledClient
+
+    def factory(settings):
+        client = real_cls(
+            settings,
+            transport=httpx.MockTransport(handler),
+            sleep=lambda _s: None,
+            rng=random.Random(0),
+        )
+        built.append(client)
+        return client
+
+    monkeypatch.setattr(fpl_api, "ThrottledClient", factory)
+    return built
+
+
+def test_default_client_is_built_from_settings_and_closed(data_dir, monkeypatch) -> None:
+    built = _patch_default_client(monkeypatch, _serve)
+    run_dir = ingest("daily", now=NOW)
+    assert manifest_of(run_dir)["complete"] is True
+    (client,) = built
+    assert client.settings == load_source_settings("fpl")
+    assert client._client.is_closed
+
+
+def test_default_client_closed_even_when_ingest_aborts(data_dir, monkeypatch) -> None:
+    built = _patch_default_client(monkeypatch, lambda r: httpx.Response(404))
+    with pytest.raises(IngestAborted):
+        ingest("daily", now=NOW)
+    assert built[0]._client.is_closed
+
+
+def test_supplied_client_is_not_closed(data_dir) -> None:
+    client, _ = make_client()
+    ingest("daily", client=client, now=NOW)
+    assert not client._client.is_closed

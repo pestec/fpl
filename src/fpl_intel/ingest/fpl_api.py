@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import httpx
 import yaml
@@ -39,11 +41,52 @@ def _current_gw(bootstrap: dict) -> int:
     return 0
 
 
+def _malformed(exc: Exception) -> str:
+    return f"malformed: {type(exc).__name__}: {exc}"
+
+
+def _check_body(response: httpx.Response, check: Callable[[Any], None]) -> str | None:
+    """Parse the body as JSON and run `check` on it; return an error string or None if usable."""
+    try:
+        check(response.json())
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        return _malformed(exc)
+    return None
+
+
+def _check_bootstrap(body: Any) -> None:
+    for event in body["events"]:
+        int(event["id"])
+        event.get("is_current")
+    for element in body["elements"]:
+        int(element["id"])
+
+
+def _check_fixtures(body: Any) -> None:
+    if not isinstance(body, list):
+        raise TypeError(f"expected a JSON list, got {type(body).__name__}")
+
+
+def _check_history(body: Any) -> None:
+    for row in body["current"]:
+        int(row["event"])
+
+
+def _check_standings(body: Any) -> None:
+    for row in body["standings"]["results"]:
+        int(row["entry"])
+
+
 def _fetch(
-    client: ThrottledClient, run: BronzeRun, path: str, rel: str | None
+    client: ThrottledClient,
+    run: BronzeRun,
+    path: str,
+    rel: str | None,
+    check: Callable[[Any], None] | None = None,
 ) -> httpx.Response | None:
-    """GET `path` (relative to the API base). On 2xx write `rel` to bronze (if given) and return
-    the response; otherwise record the error in the manifest and return None."""
+    """GET `path` (relative to the API base). On 2xx (and, if `check` is given, a body it accepts)
+    write `rel` to bronze (if given) and return the response; otherwise record the error in the
+    manifest and return None."""
     url = client.url(path)
     try:
         response = client.get(url)
@@ -53,6 +96,11 @@ def _fetch(
     if not 200 <= response.status_code < 300:
         run.record_error(url, f"HTTP {response.status_code}", 1)
         return None
+    if check is not None:
+        problem = _check_body(response, check)
+        if problem is not None:
+            run.record_error(url, problem, 1)
+            return None
     if rel is not None:
         run.write(rel, response)
     return response
@@ -61,19 +109,21 @@ def _fetch(
 def _standings(client: ThrottledClient, run: BronzeRun, league_id: int, top_n: int) -> list[int]:
     """Fetch standings pages until `top_n` entries or no more pages; return the entry ids."""
     entries: list[int] = []
-    page = 1
-    while len(entries) < top_n:
+    max_pages = math.ceil(top_n / 50) + 2
+    for page in range(1, max_pages + 1):
+        if len(entries) >= top_n:
+            break
         path = f"leagues-classic/{league_id}/standings/?page_standings={page}"
-        response = _fetch(client, run, path, f"top100/standings/{page}.json")
+        response = _fetch(client, run, path, f"top100/standings/{page}.json", _check_standings)
         if response is None:
             break
         standings = response.json()["standings"]
+        before = len(entries)
         for row in standings["results"]:  # a live league can shift between pages: dedupe
             if int(row["entry"]) not in entries:
                 entries.append(int(row["entry"]))
-        if not standings.get("has_next"):
-            break
-        page += 1
+        if not standings.get("has_next") or len(entries) == before:
+            break  # last page, or has_next with an empty / all-duplicate page
     return entries[:top_n]
 
 
@@ -109,6 +159,8 @@ def _run(mode, client, settings, team_id, run_ts, clock) -> Path:
         boot_resp = client.get(boot_url)
         if not 200 <= boot_resp.status_code < 300:
             boot_error = (f"HTTP {boot_resp.status_code}", 1)
+        elif (problem := _check_body(boot_resp, _check_bootstrap)) is not None:
+            boot_error = (problem, 1)
     except FetchError as exc:
         boot_error = (exc.reason, exc.attempts)
 
@@ -122,7 +174,7 @@ def _run(mode, client, settings, team_id, run_ts, clock) -> Path:
     aborted = False
     with BronzeRun(SOURCE, gw, run_ts, mode, team_id, now=clock) as run:
         run.write("bootstrap-static.json", boot_resp)
-        if _fetch(client, run, "fixtures/", "fixtures.json") is None:
+        if _fetch(client, run, "fixtures/", "fixtures.json", _check_fixtures) is None:
             aborted = True
         elif mode == "full":
             _full(client, run, settings, team_id, gw, bootstrap)
@@ -134,10 +186,10 @@ def _run(mode, client, settings, team_id, run_ts, clock) -> Path:
 def _full(client, run, settings, team_id, gw, bootstrap) -> None:
     base = f"entry/{team_id}"
     _fetch(client, run, f"{base}/", f"{base}/entry.json")
-    history = _fetch(client, run, f"{base}/history/", f"{base}/history.json")
+    history = _fetch(client, run, f"{base}/history/", f"{base}/history.json", _check_history)
     _fetch(client, run, f"{base}/transfers/", f"{base}/transfers.json")
     if history is not None:
-        for row in history.json().get("current", []):
+        for row in history.json()["current"]:
             n = int(row["event"])
             _fetch(client, run, f"{base}/event/{n}/picks/", f"{base}/picks/{n}.json")
 
@@ -164,20 +216,26 @@ def _full(client, run, settings, team_id, gw, bootstrap) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Exit codes: 0 complete, 2 incomplete, 1 aborted, 3 any other unexpected exception."""
     parser = argparse.ArgumentParser(description="Ingest the public FPL API into bronze.")
     parser.add_argument("--mode", choices=["daily", "full"], required=True)
     args = parser.parse_args(argv)
     try:
         path = ingest(args.mode)
+        manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
+        summary = (
+            f"ingest {args.mode}: {path} files={len(manifest['files'])} "
+            f"errors={len(manifest['errors'])} complete={manifest['complete']}"
+        )
+        complete = bool(manifest["complete"])
     except IngestAborted as exc:
         print(f"ingest aborted: {exc}", file=sys.stderr)
         return 1
-    manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
-    print(
-        f"ingest {args.mode}: {path} files={len(manifest['files'])} "
-        f"errors={len(manifest['errors'])} complete={manifest['complete']}"
-    )
-    return 0 if manifest["complete"] else 2
+    except Exception as exc:  # noqa: BLE001 - the CLI reports, never dumps a traceback
+        print(f"ingest failed unexpectedly: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 3
+    print(summary)
+    return 0 if complete else 2
 
 
 if __name__ == "__main__":
