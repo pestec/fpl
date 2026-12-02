@@ -29,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "make test-fast 1>&2 || exit 2",
+            "command": "uv run pytest -q -x -m \"not slow\" 1>&2 || exit 2",
             "timeout": 180
           }
         ]
