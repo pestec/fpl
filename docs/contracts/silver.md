@@ -1,0 +1,190 @@
+# Contract — Silver layer
+
+Owner: backend-engineer · Phase 1 · Status: **v1 (2026-12-02)**
+Consumers: phase 2 models (`models/`, `sim/`), phase 3 optimisers/analysis, grading.
+
+## 0. General rules
+- Built **only from bronze** (`docs/contracts/bronze.md`) by `src/fpl_intel/transform/`. No network.
+- Output: `data/silver/{table}.parquet` **and** the DuckDB table `silver.{table}` in
+  `data/fpl.duckdb` (`CREATE SCHEMA IF NOT EXISTS silver; CREATE OR REPLACE TABLE silver.x AS
+  SELECT * FROM read_parquet(...)`). The whole silver layer is rebuilt every time (no incremental logic).
+- Polars dtypes as listed. `Int32` ids, `Int32` money in **tenths of £m** (FPL native: 55 = £5.5m),
+  `Float64` for xG-type stats (API strings like `"0.12"` are cast), `Datetime("us","UTC")` timestamps,
+  `Boolean` flags, `Utf8` text. Positions are the strings `GKP|DEF|MID|FWD`.
+- Rows sorted by the primary key before writing. Column order as listed.
+- **Selection rule.** State tables use the latest bronze copy of a file (`latest_file`). History tables
+  union across files as stated per table. Ties are impossible (`run_ts` is unique).
+- `bronze_run_ts` (Utf8) records which bronze run a row came from.
+- Validation with **pandera (polars backend)**. Each table has a schema in
+  `src/fpl_intel/transform/schemas.py` plus table-level checks; any failure raises
+  `SilverValidationError` naming the table and check. Unknown extra API fields are ignored;
+  **missing** required API fields raise (schema drift fails loudly).
+- Config: team id from `config/team.yaml`, sell-price rule from `config/rules.yaml`
+  (`prices.sell_profit_share`), top-N from `config/sources.yaml`.
+
+## 1. Build entry point
+- `src/fpl_intel/transform/build.py`: `build_silver(data_dir=None) -> dict[str, TableFingerprint]`.
+- Registry: `SILVER_TABLES: dict[str, Callable[[BronzeReader/ctx], pl.DataFrame]]` in build order:
+  `teams, gameweeks, players, fixtures, prices_daily, player_gw, team_gw, my_entry_gw, my_squad, top100_picks`.
+  Each builder lives in `src/fpl_intel/transform/silver/{table}.py` and exposes `build(ctx) -> pl.DataFrame`.
+  Builders that need other silver tables get them from `ctx.tables[name]` (built earlier in the same run).
+- CLI: `uv run python -m fpl_intel.transform.build` → `make build`.
+- `TableFingerprint = {rows: int, sha256: str, columns: list[str]}`; sha256 over `df.write_csv()`
+  bytes of the sorted frame (deterministic, independent of parquet metadata).
+- Writes `data/silver/_manifest.json`: `{"built_at": iso, "tables": {name: fingerprint}}`.
+  `built_at` is the only non-deterministic field.
+
+## 2. Tables
+
+### `teams` — PK `team_id` — source: latest `bootstrap-static.json` → `teams`
+| column | dtype | from |
+|---|---|---|
+| team_id | Int32 | id |
+| code | Int32 | code |
+| name | Utf8 | name |
+| short_name | Utf8 | short_name |
+| strength | Int32 | strength |
+| strength_attack_home / strength_attack_away | Int32 | same |
+| strength_defence_home / strength_defence_away | Int32 | same |
+| strength_overall_home / strength_overall_away | Int32 | same |
+| bronze_run_ts | Utf8 | |
+**Checks:** exactly 20 rows; team_id unique and non-null; short_name unique.
+
+### `gameweeks` — PK `gw` — source: latest bootstrap → `events`
+`gw Int32 (id)`, `name Utf8`, `deadline_time Datetime UTC`, `finished Boolean`, `data_checked Boolean`,
+`is_previous Boolean`, `is_current Boolean`, `is_next Boolean`, `n_fixtures Int32` (from silver
+fixtures count; fill after fixtures, or compute from the fixtures bronze file), `bronze_run_ts`.
+**Checks:** 38 rows; at most one `is_current`, at most one `is_next`.
+
+### `players` — PK `player_id` — source: latest bootstrap → `elements`
+| column | dtype | note |
+|---|---|---|
+| player_id | Int32 | id, non-null |
+| code | Int32 | |
+| web_name, first_name, second_name | Utf8 | |
+| team_id | Int32 | team (FK teams) |
+| position | Utf8 | element_type 1..4 → GKP/DEF/MID/FWD, mapped via bootstrap `element_types[].singular_name_short` |
+| now_cost | Int32 | tenths £m |
+| cost_change_start, cost_change_event | Int32 | |
+| status | Utf8 | a/d/i/s/u/n |
+| chance_of_playing_this_round, chance_of_playing_next_round | Int32 | nullable |
+| news | Utf8 | |
+| news_added | Datetime UTC | nullable |
+| selected_by_percent | Float64 | |
+| form, points_per_game, ep_this, ep_next | Float64 | nullable for ep_* |
+| total_points, minutes, starts | Int32 | |
+| goals_scored, assists, clean_sheets, goals_conceded, own_goals, penalties_saved, penalties_missed, yellow_cards, red_cards, saves, bonus, bps | Int32 | season totals |
+| expected_goals, expected_assists, expected_goal_involvements, expected_goals_conceded | Float64 | |
+| defensive_contribution, clearances_blocks_interceptions, recoveries, tackles | Int32 | |
+| influence, creativity, threat, ict_index | Float64 | |
+| penalties_order, corners_and_indirect_freekicks_order, direct_freekicks_order | Int32 | nullable |
+| transfers_in_event, transfers_out_event | Int32 | |
+| bronze_run_ts | Utf8 | |
+**Checks:** player_id unique, non-null; team_id ∈ teams; position ∈ {GKP,DEF,MID,FWD}; now_cost > 0.
+
+### `fixtures` — PK `fixture_id` — source: latest `fixtures.json`
+`fixture_id Int32 (id)`, `code Int32`, `gw Int32 (event, nullable = unscheduled)`,
+`kickoff_time Datetime UTC (nullable)`, `team_h Int32`, `team_a Int32`, `team_h_score Int32 (nullable)`,
+`team_a_score Int32 (nullable)`, `team_h_difficulty Int32`, `team_a_difficulty Int32`,
+`started Boolean`, `finished Boolean`, `finished_provisional Boolean`, `bronze_run_ts`.
+(The per-fixture `stats` array is not in silver; it is in bronze if needed later.)
+**Checks:**
+- 380 rows; each ordered pair (team_h, team_a) exactly once; team_h ≠ team_a; both ∈ teams.
+- **10 fixtures per GW**: every gw with exactly 10 fixtures passes. A gw with ≠ 10 fixtures is only
+  allowed if no team appears more than twice in it (blank/double GW), and it is listed in
+  the build log as BLANK/DOUBLE. Today all 38 GWs have 10. *(Interpretation flagged to owner:
+  strict "10 per GW" would fail the first blank GW of the season.)*
+- finished ⇒ both scores non-null.
+
+### `prices_daily` — PK `(snapshot_date, player_id)` — source: **every** bronze `bootstrap-static.json`
+For each UTC date keep the **latest** snapshot of that date.
+`snapshot_date Date`, `snapshot_ts Datetime UTC` (from run_ts), `player_id Int32`, `team_id Int32`,
+`now_cost Int32`, `cost_change_event Int32`, `cost_change_start Int32`, `selected_by_percent Float64`,
+`transfers_in_event Int32`, `transfers_out_event Int32`, `status Utf8`,
+`chance_of_playing_next_round Int32 (nullable)`, `bronze_run_ts`.
+**Checks:** PK unique; no null player_id.
+
+### `player_gw` — PK `(player_id, fixture_id)` — source: latest `element-summary/{id}.json` per player → `history`
+One row per player per match (double GWs give two rows with the same gw).
+| column | dtype | from / rule |
+|---|---|---|
+| player_id | Int32 | element |
+| fixture_id | Int32 | fixture |
+| gw | Int32 | round |
+| kickoff_time | Datetime UTC | |
+| team_id | Int32 | **derived**: fixtures.team_h if was_home else fixtures.team_a (the player's club *at that match*, correct for mid-season moves) |
+| opponent_team_id | Int32 | opponent_team |
+| was_home | Boolean | |
+| fixture_finished | Boolean | from silver fixtures |
+| minutes, starts, total_points | Int32 | |
+| goals_scored, assists, clean_sheets, goals_conceded, own_goals, penalties_saved, penalties_missed, yellow_cards, red_cards, saves, bonus, bps | Int32 | |
+| defensive_contribution, clearances_blocks_interceptions, recoveries, tackles | Int32 | |
+| expected_goals, expected_assists, expected_goal_involvements, expected_goals_conceded | Float64 | |
+| influence, creativity, threat, ict_index | Float64 | |
+| value | Int32 | price at the match, tenths £m |
+| selected, transfers_in, transfers_out, transfers_balance | Int32 | |
+| bronze_run_ts | Utf8 | |
+**Checks:** PK unique (one row per player per match); player_id/fixture_id non-null; fixture_id ∈
+fixtures; opponent_team_id equals the other side of the fixture; minutes ∈ [0, 130];
+xG-type columns ≥ 0.
+
+### `team_gw` — PK `(team_id, fixture_id)` — derived from silver `player_gw` + `fixtures`, **finished fixtures only**
+`team_id Int32`, `fixture_id Int32`, `gw Int32`, `kickoff_time Datetime UTC`, `opponent_team_id Int32`,
+`was_home Boolean`, `goals_for Int32` (fixture score), `goals_against Int32`,
+`xg Float64` (sum of this team's players' `expected_goals` in that fixture),
+`xgc Float64` (= opponent's `xg` in the same fixture), `xa Float64` (sum of expected_assists),
+`n_players Int32` (players with minutes > 0).
+**Checks:** exactly 2 rows per finished fixture; `xgc` equals opponent row's `xg`; goals match fixtures.
+This is the input for the phase 2 team-strength model ("per-fixture team xG/xGC summed from player
+match histories").
+
+### `my_entry_gw` — PK `gw` — source: latest `entry/{team_id}/history.json`
+`team_id Int32`, `gw Int32 (event)`, `points Int32`, `total_points Int32`, `rank Int32 (nullable)`,
+`overall_rank Int32`, `bank Int32` (tenths), `value Int32` (tenths, as reported by FPL),
+`event_transfers Int32`, `event_transfers_cost Int32`, `points_on_bench Int32`,
+`chip Utf8 (nullable)` (from `history.chips` where event = gw: `wildcard|freehit|bboost|3xc`), `bronze_run_ts`.
+**Checks:** PK unique; gw ascending without gaps from the entry's `started_event`.
+
+### `my_squad` — PK `player_id` — the squad as of the latest picks GW for `team.yaml: team_id`
+Source: latest `entry/{team_id}/picks/{gw}.json` for the max gw; if that gw's `active_chip ==
+"freehit"`, use the latest gw before it that is not a Free Hit (the squad reverts). Purchase prices from
+`transfers.json` + `element-summary`.
+| column | dtype | rule |
+|---|---|---|
+| team_id | Int32 | entry id |
+| gw | Int32 | picks gw used |
+| slot | Int32 | pick `position` 1..15 (1–11 XI, 12–15 bench order) |
+| player_id | Int32 | |
+| position | Utf8 | from silver players |
+| club_id | Int32 | current club from silver players |
+| is_captain, is_vice_captain | Boolean | |
+| multiplier | Int32 | |
+| purchase_price | Int32 | see rule below |
+| purchase_gw | Int32 | |
+| purchase_source | Utf8 | `transfer` or `initial` |
+| now_cost | Int32 | silver players |
+| sell_price | Int32 | `now_cost` if `now_cost <= purchase_price`, else `purchase_price + floor((now_cost - purchase_price) * sell_profit_share)` (integer tenths, so floor = round down to £0.1m) |
+| bronze_run_ts | Utf8 | |
+**Purchase price rule:** take the latest transfer (by `time`) with `element_in == player_id` and
+`event <= gw`, **excluding transfers in Free Hit GWs**; purchase_price = `element_in_cost`,
+purchase_gw = `event`, source `transfer`. If none, the player has been held since `started_event`:
+purchase_price = the player's `value` in `player_gw` at the earliest row with `gw >= started_event`,
+source `initial`.
+**Checks:** 15 rows; positions 2/5/5/3 (from `rules.yaml squad.positions`); ≤ `max_per_club` per club;
+exactly one captain and one vice; sell_price ≤ max(now_cost, purchase_price) and
+sell_price ≥ min(now_cost, purchase_price). Report (don't assert) whether `sum(now_cost) + bank`
+matches `my_entry_gw.value` for that gw. The public API doesn't expose FPL's own selling prices,
+so this is the best available derivation.
+
+### `top100_picks` — PK `(gw, entry_id, player_id)` — source: latest `top100/standings/*.json` + `top100/picks/{entry_id}.json` from the **same run**
+`gw Int32` (picks `entry_history.event`), `entry_id Int32`, `overall_rank Int32` (standings `rank`),
+`slot Int32`, `player_id Int32`, `multiplier Int32`, `is_captain Boolean`, `is_vice_captain Boolean`,
+`active_chip Utf8 (nullable)`, `event_transfers Int32`, `event_transfers_cost Int32`, `bronze_run_ts`.
+Keeps one gw per run. **Union** across full runs so history accumulates (if two runs have the same
+gw, the later run wins for that gw). **No manager or team names in silver.**
+**Checks:** 15 rows per (gw, entry_id); `top_n` entries per gw (from `sources.yaml`); exactly one
+captain per entry; player_id ∈ players.
+
+## 3. Determinism (gate)
+`build_silver()` run twice on the same bronze gives identical `{rows, sha256}` for every table
+(`tests/transform/test_determinism.py`). No `now()`, randomness or dict-order dependence inside builders.

@@ -1,0 +1,129 @@
+# Contract — Bronze layer (FPL API)
+
+Owner: backend-engineer · Phase 1 · Status: **v1 (2026-12-02)**
+Consumers: `transform/silver/*`, gate tests, ops-runner.
+
+## 1. Settings: `config/sources.yaml` (new, created in T1)
+```yaml
+fpl:
+  base_url: "https://fantasy.premierleague.com/api"
+  user_agent: "fpl-intel/0.1 (personal research)"   # generic, no personal details
+  max_requests_per_second: 2.0
+  timeout_seconds: 20
+  max_retries: 5            # on 429, 5xx, timeouts, connection errors
+  backoff_base_seconds: 1.0 # sleep = base * 2**attempt (+ jitter <= 0.25 s), honour Retry-After
+  top100_league_id: 314     # overall league
+  top_n: 100
+```
+Code reads these. Nothing is hard-coded in modules except defaults that are used only when a key is missing (and that fails loudly instead).
+
+## 2. Data root
+`fpl_intel.paths.data_dir()` returns `Path(os.environ.get("FPL_DATA_DIR", "<repo>/data"))`.
+Every reader and writer resolves paths through it so tests can point at `tmp_path`.
+- bronze root: `data_dir()/bronze`
+- silver root: `data_dir()/silver`
+- DuckDB file: `data_dir()/fpl.duckdb`
+
+## 3. Layout (append-only)
+One ingest **run** = one new directory. CLAUDE.md's `{source}/{gw}/{timestamp}` with the timestamp
+as a directory, because one run fetches many endpoints:
+
+```
+data/bronze/fpl/{gw:02d}/{run_ts}/
+  manifest.json                         # written LAST
+  bootstrap-static.json
+  fixtures.json
+  element-summary/{player_id}.json      # every element in bootstrap (full mode)
+  event-live/{gw}.json                  # current gw (full mode)
+  entry/{team_id}/entry.json
+  entry/{team_id}/history.json
+  entry/{team_id}/transfers.json
+  entry/{team_id}/picks/{gw}.json       # every gw in history.current
+  top100/standings/{page}.json          # leagues-classic/{league}/standings/?page_standings={page}
+  top100/picks/{entry_id}.json          # entry/{entry_id}/event/{gw}/picks/
+  top100/transfers/{entry_id}.json      # entry/{entry_id}/transfers/
+```
+- `gw` = the bootstrap event with `is_current == true`; `0` before GW1. Zero-padded, 2 digits.
+- `run_ts` = UTC start time of the run, format `%Y%m%dT%H%M%SZ` (for example `20261202T070000Z`).
+- Files hold the **exact response bytes** (`response.content`). No re-serialisation, no pretty-printing.
+- Files are opened with mode `"xb"`. Writing an existing path raises; nothing ever deletes or
+  rewrites anything under `data/bronze/`.
+
+### Modes
+| mode | endpoints | make target |
+|---|---|---|
+| `daily` | bootstrap-static, fixtures | `make ingest-daily` |
+| `full` | everything above | `make ingest` |
+
+## 4. `manifest.json`
+```json
+{
+  "schema_version": 1,
+  "source": "fpl",
+  "mode": "full",
+  "run_ts": "20261202T070000Z",
+  "gw": 13,
+  "team_id": 312597,
+  "started_at": "2026-12-02T07:00:00Z",
+  "finished_at": "2026-12-02T07:07:12Z",
+  "complete": true,
+  "files": [
+    {"path": "bootstrap-static.json", "url": "https://.../bootstrap-static/", "status": 200,
+     "bytes": 1534000, "sha256": "...", "fetched_at": "2026-12-02T07:00:01Z"}
+  ],
+  "errors": [{"url": "...", "error": "HTTP 404", "attempts": 5}]
+}
+```
+- `complete` is `false` if `errors` is non-empty. A run without `manifest.json` is incomplete
+  (crashed) and **readers ignore it**.
+- `path` is relative to the run directory, with forward slashes.
+
+## 5. Python API
+`src/fpl_intel/ingest/http.py`
+- `class ThrottledClient` wraps `httpx.Client`: `get(url) -> httpx.Response`; enforces
+  `max_requests_per_second` (min interval between request starts), retries with exponential back-off
+  on 429/5xx/timeout/connect errors, raises `FetchError` after `max_retries`. GET only. Accepts an
+  injectable `transport` (for `httpx.MockTransport` in tests) and an injectable `sleep` function so
+  tests don't wait.
+
+`src/fpl_intel/ingest/bronze.py`
+- `class BronzeRun(source, gw, run_ts, mode, team_id)`: context manager. `write(rel_path, response)`
+  saves bytes and records the manifest entry; `record_error(url, error, attempts)`. On exit writes
+  `manifest.json` (also on exception, with `complete=false`, then re-raises).
+- `list_runs(source="fpl") -> list[RunInfo]`: runs with a manifest, sorted by `run_ts` ascending.
+  `RunInfo` has `gw: int, run_ts: str, mode: str, complete: bool, path: Path, files: set[str]`.
+- `latest_file(rel_path, source="fpl") -> tuple[RunInfo, Path] | None`: newest run whose manifest
+  lists `rel_path`.
+- `all_files(rel_path, source="fpl") -> list[tuple[RunInfo, Path]]`: every run that has it, ascending.
+- `latest_files_glob(pattern, source="fpl") -> dict[str, tuple[RunInfo, Path]]`: for patterns
+  such as `element-summary/*.json`, newest copy of each distinct relative path.
+
+`src/fpl_intel/ingest/fpl_api.py`
+- `ingest(mode: Literal["daily","full"], client=None, now=None) -> Path` returns the run directory.
+- CLI: `uv run python -m fpl_intel.ingest.fpl_api --mode full|daily`.
+- Order: bootstrap → fixtures → (full) entry/history/transfers/picks → event-live → standings →
+  top100 picks/transfers → element-summaries (the long one last, so a failure there leaves the
+  rest saved). One failed element-summary is recorded in `errors` and the run continues; a failed
+  bootstrap or fixtures fetch aborts the run.
+
+## 6. Invariants (tested)
+1. No file under `data/bronze/` is ever overwritten (test: second write to same path raises).
+2. Manifest sha256 equals sha256 of the file bytes.
+3. Readers skip runs without a manifest.
+4. Re-reading bronze never needs the network.
+5. No POST, no auth headers, no cookies. Only the endpoints listed above.
+
+## 7. Recorded fixtures (offline tests)
+`tests/fixtures/fpl/api/` mirrors the URL path after `/api/`, for example
+`bootstrap-static.json`, `fixtures.json`, `element-summary/1.json`, `entry/312597/history.json`,
+`entry/312597/event/13/picks.json`, `leagues-classic/314/standings/page-1.json`, `event/13/live.json`.
+- Recorded once from the live API (GW13, Dec 2026) by `tests/fixtures/fpl/record_fixtures.py`
+  (not collected by pytest; network, run manually).
+- Trimmed: bootstrap `elements` cut to the team 312597 squad, the players in the recorded top-N
+  picks and at least one player per club. element-summary/live only for those. `teams`,
+  `events` and `fixtures` are **not** trimmed (the 20-team and 10-per-GW checks need them).
+- Top-N trimmed to 3 entries (tests set `top_n=3`). Standings `has_next=false`.
+- Personal names scrubbed (`player_name`, `player_first_name`, `player_last_name`,
+  `entry_name` → `"REDACTED"`).
+- `tests/conftest.py` provides `fpl_mock_transport` (serves the fixtures by URL path) and
+  `bronze_from_fixtures(tmp_path)` (builds a full bronze run under `FPL_DATA_DIR=tmp_path`).
