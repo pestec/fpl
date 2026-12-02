@@ -6,7 +6,24 @@ import polars as pl
 
 from fpl_intel.ingest.bronze import all_files
 from fpl_intel.transform.context import BuildContext, extract, read_json, run_ts_to_datetime
-from fpl_intel.transform.schemas import SilverValidationError
+from fpl_intel.transform.schemas import DATE, F64, I32, TS, UTF8, SilverValidationError, col
+
+COLS = {
+    "snapshot_date": col(DATE, src=None),
+    "snapshot_ts": col(TS, src=None),
+    "player_id": col(I32, src="id"),
+    "team_id": col(I32, src="team"),
+    "now_cost": col(I32),
+    "cost_change_event": col(I32),
+    "cost_change_start": col(I32),
+    "selected_by_percent": col(F64),
+    "transfers_in_event": col(I32),
+    "transfers_out_event": col(I32),
+    "status": col(UTF8),
+    "chance_of_playing_next_round": col(I32, nullable=True),
+    "bronze_run_ts": col(UTF8, src=None),
+}
+PK = ["snapshot_date", "player_id"]  # uniqueness is enforced generically, so no CHECKS needed
 
 
 def build(ctx: BuildContext) -> pl.DataFrame:
@@ -24,6 +41,7 @@ def build(ctx: BuildContext) -> pl.DataFrame:
         frames.append(
             extract(
                 "prices_daily",
+                COLS,
                 boot["elements"],
                 {
                     "snapshot_date": lambda _, d=snap_date: d,

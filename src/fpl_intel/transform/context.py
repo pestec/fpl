@@ -12,7 +12,7 @@ from typing import Any
 import polars as pl
 
 from fpl_intel.ingest.bronze import RunInfo, latest_file
-from fpl_intel.transform.schemas import TABLE_COLS, Col, SilverValidationError
+from fpl_intel.transform.schemas import Col, SilverValidationError, source_key
 
 
 @dataclass
@@ -71,36 +71,36 @@ def _convert(dtype: Any, value: Any) -> Any:
 
 def extract(
     table: str,
+    cols: dict[str, Col],
     records: Iterable[dict],
     computed: dict[str, Callable[[dict], Any]] | None = None,
 ) -> pl.DataFrame:
-    """Build the typed frame for `table` from API records using `TABLE_COLS[table]`.
+    """Build the typed frame for `table` from API records using the module's `COLS`.
 
     A missing source key in any record raises (schema drift fails loudly); extra keys are ignored.
     `computed` supplies the columns whose `src` is None (called with the record).
     """
     computed = computed or {}
-    cols: list[Col] = TABLE_COLS[table]
-    data: dict[str, list] = {c.name: [] for c in cols}
+    data: dict[str, list] = {name: [] for name in cols}
     for i, rec in enumerate(records):
-        for c in cols:
-            key = c.source_key
+        for name, c in cols.items():
+            key = source_key(name, c)
             try:
                 if key is None:
-                    if c.name not in computed:
-                        raise SilverValidationError(table, f"no builder for column {c.name!r}")
-                    raw = computed[c.name](rec)
+                    if name not in computed:
+                        raise SilverValidationError(table, f"no builder for column {name!r}")
+                    raw = computed[name](rec)
                 else:
                     if key not in rec:
                         raise SilverValidationError(
                             table, "missing required API field", f"{key!r} (record #{i})"
                         )
                     raw = rec[key]
-                data[c.name].append(_convert(c.dtype, raw))
+                data[name].append(_convert(c.dtype, raw))
             except SilverValidationError:
                 raise
             except (TypeError, ValueError, KeyError) as exc:
                 raise SilverValidationError(
-                    table, "bad value", f"column {c.name!r} (record #{i}): {exc}"
+                    table, "bad value", f"column {name!r} (record #{i}): {exc}"
                 ) from exc
-    return pl.DataFrame(data, schema={c.name: c.dtype for c in cols})
+    return pl.DataFrame(data, schema={n: c.dtype for n, c in cols.items()})

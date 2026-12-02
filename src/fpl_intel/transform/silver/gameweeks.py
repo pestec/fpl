@@ -7,7 +7,40 @@ from collections import Counter
 import polars as pl
 
 from fpl_intel.transform.context import BuildContext, extract
-from fpl_intel.transform.schemas import SilverValidationError
+from fpl_intel.transform.schemas import (
+    BOOL,
+    I32,
+    TS,
+    UTF8,
+    SilverValidationError,
+    col,
+    fail,
+)
+
+COLS = {
+    "gw": col(I32, src="id"),
+    "name": col(UTF8),
+    "deadline_time": col(TS),
+    "finished": col(BOOL),
+    "data_checked": col(BOOL),
+    "is_previous": col(BOOL),
+    "is_current": col(BOOL),
+    "is_next": col(BOOL),
+    "n_fixtures": col(I32, src=None),
+    "bronze_run_ts": col(UTF8, src=None),
+}
+PK = ["gw"]
+
+
+def _check_gameweeks(df: pl.DataFrame, tables: dict) -> None:
+    if df.height != 38:
+        fail("gameweeks", "exactly 38 gameweeks", f"got {df.height}")
+    for flag in ("is_current", "is_next"):
+        if int(df[flag].sum()) > 1:
+            fail("gameweeks", f"at most one {flag}", f"got {int(df[flag].sum())}")
+
+
+CHECKS = [_check_gameweeks]
 
 
 def build(ctx: BuildContext) -> pl.DataFrame:
@@ -18,6 +51,7 @@ def build(ctx: BuildContext) -> pl.DataFrame:
     counts = Counter(f.get("event") for f in fixtures if f.get("event") is not None)
     return extract(
         "gameweeks",
+        COLS,
         boot["events"],
         {
             "n_fixtures": lambda rec: counts.get(rec["id"], 0),
