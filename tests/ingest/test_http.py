@@ -26,7 +26,7 @@ class FakeTime:
         self.now += seconds
 
 
-def make_client(handler, ft: FakeTime, **overrides) -> ThrottledClient:
+def make_client(handler, ft: FakeTime, wall_clock=None, **overrides) -> ThrottledClient:
     settings = {**load_source_settings("fpl"), **overrides}
     return ThrottledClient(
         settings,
@@ -34,6 +34,7 @@ def make_client(handler, ft: FakeTime, **overrides) -> ThrottledClient:
         sleep=ft.sleep,
         clock=ft.clock,
         rng=random.Random(1),
+        **({"wall_clock": wall_clock} if wall_clock else {}),
     )
 
 
@@ -49,7 +50,8 @@ def test_throttle_min_interval() -> None:
     for i in range(n):
         client.get(f"{BASE}/x/{i}/")
     rate = load_source_settings("fpl")["max_requests_per_second"]
-    assert ft.now - start >= (n - 1) / rate - 1e-9
+    elapsed = ft.now - start
+    assert (n - 1) / rate - 1e-9 <= elapsed <= (n - 1) / rate + 1e-9  # no over-sleeping
 
 
 def test_503_503_200_two_backoffs() -> None:
@@ -75,6 +77,33 @@ def test_429_honours_retry_after() -> None:
     response = make_client(lambda r: next(responses), ft).get(f"{BASE}/x/")
     assert response.status_code == 200
     assert max(ft.sleeps) >= 30
+
+
+HTTP_DATE = "Wed, 21 Oct 2015 07:28:00 GMT"  # epoch 1445412480
+
+
+def test_retry_after_http_date_form() -> None:
+    ft = FakeTime()
+    responses = iter([httpx.Response(429, headers={"Retry-After": HTTP_DATE}), httpx.Response(200)])
+    client = make_client(lambda r: next(responses), ft, wall_clock=lambda: 1445412480 - 45.0)
+    assert client.get(f"{BASE}/x/").status_code == 200
+    assert max(ft.sleeps) == pytest.approx(45.0)
+
+
+def test_retry_after_http_date_in_past_falls_back_to_backoff() -> None:
+    ft = FakeTime()
+    responses = iter([httpx.Response(503, headers={"Retry-After": HTTP_DATE}), httpx.Response(200)])
+    client = make_client(lambda r: next(responses), ft, wall_clock=lambda: 1445412480 + 999.0)
+    client.get(f"{BASE}/x/")
+    assert 1.0 <= max(ft.sleeps) <= 1.25
+
+
+@pytest.mark.parametrize("bad", ["soon", "", "12abc", "Tue, 99 Foo 2015 99:99:99 GMT"])
+def test_malformed_retry_after_is_ignored(bad) -> None:
+    ft = FakeTime()
+    responses = iter([httpx.Response(429, headers={"Retry-After": bad}), httpx.Response(200)])
+    assert make_client(lambda r: next(responses), ft).get(f"{BASE}/x/").status_code == 200
+    assert 1.0 <= max(ft.sleeps) <= 1.25
 
 
 def test_five_failures_raise_after_exactly_five_requests() -> None:
