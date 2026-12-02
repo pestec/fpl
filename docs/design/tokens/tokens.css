@@ -1,0 +1,183 @@
+/*
+ * fpl-intel v2 design tokens (D1). Same values as tailwind.tokens.ts; keep the two in sync.
+ * Dark neumorphism for SURFACES only. Text, numbers, charts and control edges are flat and
+ * high-contrast (ratios in docs/design/ui-spec.md section 8).
+ *
+ * Motion: every data-change animation finishes in under 300 ms (--motion-cap).
+ * Reduced motion (OS setting OR the in-app "Reduce motion" preference, [data-motion="reduce"]):
+ * every movement duration becomes 0 ms; only short opacity fades (--dur-fade) remain.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* ---------- Colour: surfaces ---------- */
+  --color-bg: #1A1F27;              /* canvas AND raised surfaces (neumorphism: same colour, shadow does the lift) */
+  --color-surface-raised: #1A1F27;
+  --color-surface-well: #13171D;    /* inset wells: inputs, chart plots, tracks */
+  --color-surface-hi: #20262F;      /* hover / selected row tint */
+  --color-surface-overlay: #242B36; /* popover, dialog, tooltip, toast: FLAT, bordered, never neumorphic */
+  --color-pitch: #1C2A24;           /* desaturated pitch well */
+  --color-pitch-line: rgba(236, 239, 244, 0.14);
+
+  /* ---------- Colour: text (ratios vs --color-bg / --color-surface-well) ---------- */
+  --color-text: #ECEFF4;            /* 14.35 / 15.60 */
+  --color-text-2: #B7C0CC;          /*  9.00 /  9.78 */
+  --color-text-muted: #949EAD;      /*  6.11 /  6.64  (smallest allowed for real content) */
+  --color-text-disabled: #6B7585;   /*  3.55 (disabled only; WCAG-exempt, paired with a reason) */
+
+  /* ---------- Colour: edges ---------- */
+  --color-edge-subtle: rgba(255, 255, 255, 0.06); /* decorative card edge (non-interactive) */
+  --color-edge-control: #737E90;    /* 4.03:1 vs bg - every interactive control boundary (WCAG 1.4.11) */
+  --color-edge-strong: #7A8496;     /* 4.39:1 - table header rule, selected outline backup */
+  --color-hairline: rgba(255, 255, 255, 0.08);    /* row separators, chart gridlines */
+
+  /* ---------- Colour: accent (interaction only, never encodes good/bad) ---------- */
+  --color-accent: #B3A6FF;          /* 7.73:1 vs bg */
+  --color-accent-hover: #C7BDFF;
+  --color-on-accent: #14171C;       /* 8.40:1 on accent */
+  --color-focus: #F5F7FA;           /* focus ring 15.42:1 vs bg */
+
+  /* ---------- Colour: semantic data encodings (colour-blind safe, Okabe-Ito derived) ----------
+     Always paired with a sign, icon or pattern: good = blue + "+" + up-triangle,
+     bad = vermillion + "-" + down-triangle, risk = yellow + diamond + hatch. */
+  --color-good: #5CB8F2;            /* 7.56:1 */
+  --color-good-tint: rgba(92, 184, 242, 0.16);
+  --color-bad: #F08A5D;             /* 6.70:1 */
+  --color-bad-tint: rgba(240, 138, 93, 0.16);
+  --color-risk: #F2D94E;            /* 11.67:1 */
+  --color-risk-tint: rgba(242, 217, 78, 0.14);
+  --color-neutral: #949EAD;
+  --color-neutral-tint: rgba(148, 158, 173, 0.16);
+
+  /* Uncertainty */
+  --color-band: #8E99AA;            /* P10-P90 band edge, 5.74:1 */
+  --color-band-fill: rgba(142, 153, 170, 0.30);
+  --color-mean: #ECEFF4;            /* mean tick / line */
+
+  /* Chart series (never colour alone: champion solid, challenger dashed) */
+  --color-series-1: #B3A6FF;        /* champion / plan */
+  --color-series-2: #B7C0CC;        /* challenger / hold */
+  --color-series-3: #5CB8F2;
+  --color-grid: rgba(255, 255, 255, 0.08);
+
+  /* Fixture difficulty 1..5: blue (easy) -> grey -> vermillion (hard); the number is always printed.
+     --color-text on each: 7.45 / 9.25 / 9.05 / 8.55 / 7.30 */
+  --color-fdr-1: #1E4F78;
+  --color-fdr-2: #24405E;
+  --color-fdr-3: #3A404A;
+  --color-fdr-4: #5E3B27;
+  --color-fdr-5: #7D3A1E;
+
+  /* ---------- Shadows (neumorphic surfaces) ---------- */
+  --shadow-light: rgba(255, 255, 255, 0.045);
+  --shadow-dark: rgba(0, 0, 0, 0.55);
+  --shadow-raised: -6px -6px 14px rgba(255, 255, 255, 0.045), 6px 6px 16px rgba(0, 0, 0, 0.55);
+  --shadow-raised-sm: -3px -3px 8px rgba(255, 255, 255, 0.04), 3px 3px 8px rgba(0, 0, 0, 0.5);
+  --shadow-inset: inset 3px 3px 8px rgba(0, 0, 0, 0.6), inset -3px -3px 8px rgba(255, 255, 255, 0.035);
+  --shadow-inset-sm: inset 2px 2px 4px rgba(0, 0, 0, 0.55), inset -2px -2px 4px rgba(255, 255, 255, 0.03);
+  --shadow-pressed: inset 2px 2px 5px rgba(0, 0, 0, 0.6), inset -2px -2px 5px rgba(255, 255, 255, 0.035);
+  --shadow-overlay: 0 12px 32px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --shadow-focus: 0 0 0 2px #1A1F27, 0 0 0 4px #F5F7FA;  /* 2 px offset + 2 px ring */
+  --shadow-none: none;
+
+  /* ---------- Radii ---------- */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-pill: 999px;
+
+  /* ---------- Spacing (4 px base) ---------- */
+  --space-0: 0px;
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-card: 20px;     /* card padding */
+  --space-gutter: 24px;   /* grid gutter desktop */
+  --space-gutter-narrow: 16px;
+  --space-section: 40px;
+  --size-target: 40px;    /* minimum interactive target (WCAG 2.5.8 needs 24) */
+  --size-nav-rail: 88px;
+  --size-bottom-nav: 64px;
+
+  /* ---------- Type ---------- */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", Consolas, "Liberation Mono", monospace;
+  --font-num: var(--font-sans); /* with font-variant-numeric: tabular-nums */
+  --text-xs: 12px;   --leading-xs: 16px;   /* badges, axis labels only */
+  --text-sm: 14px;   --leading-sm: 20px;
+  --text-base: 16px; --leading-base: 24px;
+  --text-lg: 18px;   --leading-lg: 26px;
+  --text-xl: 22px;   --leading-xl: 28px;
+  --text-2xl: 28px;  --leading-2xl: 34px;
+  --text-3xl: 36px;  --leading-3xl: 40px;
+  --text-num-hero: 44px; --leading-num-hero: 48px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --tracking-caps: 0.06em;
+
+  /* ---------- z-index ---------- */
+  --z-base: 0;
+  --z-raised: 1;
+  --z-sticky: 20;
+  --z-nav: 30;
+  --z-overlay: 40;
+  --z-popover: 50;
+  --z-toast: 60;
+  --z-tooltip: 70;
+
+  /* ---------- Motion ---------- */
+  --motion-cap: 300ms;       /* hard ceiling for any data-change animation */
+  --dur-instant: 0ms;
+  --dur-fast: 120ms;         /* hover, press, focus, exit of a swapped item */
+  --dur-fade: 120ms;         /* opacity-only crossfades (kept, shortened, under reduced motion) */
+  --dur-base: 180ms;         /* toggles, tabs, accordion, enter of a swapped item */
+  --dur-data: 240ms;         /* number tweens, bar/range resize, meter fill */
+  --dur-layout: 280ms;       /* re-rank (FLIP), pitch swap total, list insert/remove */
+  --dur-bar: 160ms;          /* one histogram bin growing */
+  --stagger-step: 6ms;       /* per histogram bin */
+  --stagger-max: 120ms;      /* total stagger budget: --dur-bar + --stagger-max = 280 ms */
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);   /* data tweens, layout moves */
+  --ease-enter: cubic-bezier(0, 0, 0.2, 1);      /* things arriving */
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);       /* things leaving */
+  --ease-linear: linear;                         /* progress counters only */
+}
+
+/* Reduced motion: no movement, no scaling, no shimmer. State still changes; change is explained by
+   static "was -> now" text and rank-change markers instead. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-fade: 100ms;
+    --dur-base: 0ms;
+    --dur-data: 0ms;
+    --dur-layout: 0ms;
+    --dur-bar: 0ms;
+    --stagger-step: 0ms;
+    --stagger-max: 0ms;
+  }
+}
+
+:root[data-motion="reduce"] {
+  --dur-fast: 0ms;
+  --dur-fade: 100ms;
+  --dur-base: 0ms;
+  --dur-data: 0ms;
+  --dur-layout: 0ms;
+  --dur-bar: 0ms;
+  --stagger-step: 0ms;
+  --stagger-max: 0ms;
+}
