@@ -26,7 +26,7 @@ def read(name: str) -> pl.DataFrame:
 def test_registry_order_and_stub_skipping(bronze) -> None:
     assert list(SILVER_TABLES)[: len(CORE)] == CORE
     prints = build_silver()
-    assert [k for k in prints if k in CORE] == CORE  # stub skipping is tested in test_schema_registry
+    assert [k for k in prints if k in CORE] == CORE
 
 
 def test_row_counts_and_dtypes(bronze) -> None:
