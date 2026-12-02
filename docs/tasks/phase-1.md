@@ -13,7 +13,23 @@ T1 bronze core ─► T2 ingest ────────────────
 ```
 Order (owner, 2026-12-02): contracts → T3b → **T4, T5 and T2b in parallel** → T6 → phase 1 gate.
 Every task branches from `main` and is merged into `main` after a qa-reviewer PASS.
-Status: T1, T2, T3 merged.
+Status: T1, T2, T3, T3b merged.
+
+**Rules for the parallel tasks T4, T5, T2b (from the T3b QA review):**
+1. Edit only your own `silver/{table}.py` modules and your own new test files. Never edit
+   `schemas.py`, `context.py`, `tests/transform/conftest.py`, `test_schema_registry.py`,
+   `test_silver_core.py`, the five core silver modules, or `build.py` (T2b only: `_write` and the
+   manifest step; the registry and build loop stay). If a shared edit seems unavoidable, stop and ask.
+2. Follow the template in `silver/player_gw.py`: real `COLS`, `PK`, `CHECKS`. A built table with empty
+   `COLS`/`PK` fails the build.
+3. A builder that reads another table starts with
+   `if "x" not in ctx.tables: raise NotImplementedError("silver.<me> needs x")`.
+4. Extra bronze for tests goes in your own `tests/transform/bronze_<name>.py` exposing `write(run)`,
+   with distinct names and bronze paths; absolute imports only; `write_run` defaults unchanged.
+5. The five core fingerprints stay identical. No new dependencies (F1 owns `pyproject.toml`/`uv.lock`).
+6. Offline tests, seeded randomness, `@pytest.mark.slow` on long ones.
+7. Whichever of T4/T5 merges second merges `main` first and proves the combined build (`my_squad`
+   with the real `player_gw`) passes before its review.
 
 **Parallel frontend track (owner, 2026-12-02):** F1 (Streamlit skeleton) runs alongside the backend
 tasks, is owned by **frontend-engineer** and never blocks T4, T5, T2b or T6. It has no file overlap

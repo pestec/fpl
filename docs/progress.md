@@ -17,6 +17,21 @@ Template:
 
 ---
 
+## 2026-12-02 — Phase 1 — T3b merged (per-table silver schemas)
+- Branch / commits: `worktree-agent-aa671429c7a4dfadf` (9b84e35, 0373b7e, 5d6a6dc, 219fe9b) → merged to
+  main as f04b56a.
+- Agent(s): backend-engineer (build), qa-reviewer (BLOCK, BLOCK, PASS).
+- What changed: each `silver/{table}.py` declares `COLS`/`PK`/`CHECKS`; `schemas.py` keeps only shared
+  machinery; `build.py` keeps only the registry order; stubs detected dynamically; `bronze_*.py`
+  helper extension point in `tests/transform/conftest.py`; built table with empty COLS/PK fails;
+  dependency rule (`NotImplementedError` guard) documented and tested; `teams.strength` null test.
+- Evidence: `make test` 104 passed on main after merge; `make lint` green. QA built the same bronze on
+  main and the branch: five core tables byte-identical (fingerprints now pinned in a test). QA's scratch
+  fill-in of `player_gw` with a real module + extra bronze helper: 0 failures (was 3 before the fix).
+- Blocks were about parallel-readiness: hard-coded stub list and "only five tables built" assertions
+  in shared tests, and the shared bronze writer. All fixed.
+- Next: T4, T5 and T2b in parallel with QA's file rules (see `docs/tasks/phase-1.md`).
+
 ## 2026-12-02 — Phase 1 — T3 merged (silver core: build, DuckDB, 5 tables)
 - Branch / commits: `worktree-agent-a99f884f940daadd6` (4abe699, 2bdd920 merge of main, 95ed27c) → merged
   to main as 09d3148.
