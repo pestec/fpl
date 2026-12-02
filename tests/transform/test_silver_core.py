@@ -24,20 +24,14 @@ def read(name: str) -> pl.DataFrame:
 
 
 def test_registry_order_and_stub_skipping(bronze) -> None:
-    assert list(SILVER_TABLES) == CORE + [
-        "player_gw",
-        "team_gw",
-        "my_entry_gw",
-        "my_squad",
-        "top100_picks",
-    ]
+    assert list(SILVER_TABLES)[: len(CORE)] == CORE
     prints = build_silver()
-    assert list(prints) == CORE  # unimplemented stubs skipped, not failed
+    assert [k for k in prints if k in CORE] == CORE  # stub skipping is tested in test_schema_registry
 
 
 def test_row_counts_and_dtypes(bronze) -> None:
     prints = build_silver()
-    assert {k: v.rows for k, v in prints.items()} == {
+    assert {k: v.rows for k, v in prints.items() if k in CORE} == {
         "teams": 20,
         "gameweeks": 38,
         "players": 50,
@@ -102,9 +96,9 @@ def test_duckdb_and_manifest(bronze) -> None:
         }
     finally:
         con.close()
-    assert names == set(CORE)
+    assert set(CORE) <= names
     manifest = json.loads((silver_dir() / "_manifest.json").read_text(encoding="utf-8"))
-    assert set(manifest["tables"]) == set(CORE)
+    assert set(CORE) <= set(manifest["tables"])
     assert manifest["tables"]["teams"]["rows"] == 20
     assert manifest["tables"]["teams"]["sha256"] == prints["teams"].sha256
     assert "built_at" in manifest

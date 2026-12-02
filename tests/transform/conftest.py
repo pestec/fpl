@@ -19,6 +19,8 @@ DEFAULT_TS = "20261202T070000Z"
 # Extension point: every `bronze_*.py` in this directory that defines `write(run: BronzeRun)` is
 # called by `write_run` inside each bronze run, so a task that needs more bronze files (element
 # summaries, entry picks, ...) adds its own `bronze_<name>.py` and never edits this file.
+# Helpers are loaded by file path, so use absolute imports (`from tests.transform.conftest import
+# ...`), not relative ones.
 BRONZE_HELPER_DIR = Path(__file__).resolve().parent
 
 
