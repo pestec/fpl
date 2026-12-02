@@ -17,6 +17,49 @@ Template:
 
 ---
 
+## 2026-12-02 — Phase 1 — T4 merged (silver player_gw + team_gw)
+- Branch / commits: `worktree-agent-a8fadaaebbc192563` (6d4381b) → merged to main as 66e1fbc; worktree
+  and branch removed.
+- Agent(s): backend-engineer (build), qa-reviewer (PASS).
+- What changed: `silver/player_gw.py` (team_id derived from the fixture), `silver/team_gw.py` (both
+  sides of every finished fixture, player sums left-joined), own tests + `bronze_player_gw.py` helper.
+- Evidence: main after merge `make test` 191 passed, 1 skipped (`my_squad` drift guard, waits on T5);
+  `make lint` green; F1's `player_gw` schema drift guard now strict and passing. Recorded fixtures:
+  player_gw 649 rows (11 real club-mover rows), team_gw 240 (120 finished × 2). QA hand-checked
+  fixture 1 xg/xa/xgc against the element-summary JSON.
+- Contract: silver v1.1b records team_gw gw/kickoff nullable, player_gw includes unfinished matches,
+  missing element-summary raises.
+- Follow-ups (non-blocking): test that player_gw skips when `fixtures` is missing; assert
+  `fixture_finished` equals the fixture's `finished`.
+
+## 2026-12-02 — Phase 1 — F1 merged (Streamlit app skeleton, parallel frontend track)
+- Branch / commits: `worktree-agent-ab173cb22b15929f7` (b88cba1, e66a6ce) → merged to main as 2f2b1a5;
+  worktree and branch removed.
+- Agent(s): frontend-engineer (build), qa-reviewer (BLOCK on telemetry, then PASS).
+- What changed: `app/Home.py` + pages My squad / Player explorer / Fixtures, `report/data_access.py`
+  (silver Parquet per table, recorded-fixture fallback with a visible source label), `make app`
+  (`uv run streamlit run app/Home.py --browser.gatherUsageStats false`), `.streamlit/config.toml`
+  (`gatherUsageStats = false`), `streamlit` dependency (pulled forward from phase 3 by the owner).
+- Evidence: main after merge 169 passed, 2 skipped; lint green. Headless smoke run on main: health
+  `ok`, home page 200 (server then stopped). QA confirmed Streamlit reads the config from the repo root.
+- Follow-ups: remove the recorded-fixture fallback once T5 lands; `my_squad` drift guard becomes strict
+  with T5.
+
+## 2026-12-02 — Phase 1 — T2b merged (ingest hardening, admin_entry scrub, atomic silver write)
+- Branch / commits: `worktree-agent-aa86473ef7988628f` (39f0f01) → merged to main as 42f4035; worktree
+  and branch removed.
+- Agent(s): backend-engineer (build), qa-reviewer (PASS).
+- What changed: malformed-body handling, standings stop + page cap, CLI exit codes 0/2/1/3 (no
+  tracebacks), default-client path closes the client, config-driven league id test, private leagues'
+  `admin_entry` → 0, atomic silver write (tmp dir + swap, one DuckDB transaction, recovery of leftovers,
+  Windows rename retry).
+- Evidence: main after merge 136 passed; lint green. Verified on main: 7 private leagues, all
+  `admin_entry` 0. QA: DuckDB-before-swap order kept (neither order is atomic across both stores);
+  pre-season empty `current` needs no special case.
+- Open (owner decision): real `admin_entry` values remain in git history (T1 commit a015139).
+  Follow-ups: test for an empty `current`; `_retry_fs` on the restore rename (`build.py:313`); note in
+  silver §1 that `silver/_manifest.json` is the authority if DuckDB and `silver/` disagree.
+
 ## 2026-12-02 — Phase 1 — T3b merged (per-table silver schemas)
 - Branch / commits: `worktree-agent-aa671429c7a4dfadf` (9b84e35, 0373b7e, 5d6a6dc, 219fe9b) → merged to
   main as f04b56a.

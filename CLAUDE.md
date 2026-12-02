@@ -70,6 +70,10 @@ Slash commands: `/fpl-week`, `/fpl-grade`, `/fpl-news`, `/fpl-experiment`, `/fpl
 - `qa-reviewer` reviews every branch before merge and can block it.
 - **Every task branches from `main`.** Once `qa-reviewer` approves a task, merge it into `main`
   before starting the next task. Never stack a task branch on another unmerged branch.
+- **Remove a task's worktree as soon as it is merged:** `git worktree remove <path>` then
+  `git branch -d <branch>` (never `-D`, never `--force`). Only remove a worktree whose task is merged
+  and whose agent has finished: a fresh branch with no commits yet also shows as "merged" in
+  `git branch --merged`, so check it holds commits that are now in `main`.
 - Stop at each phase gate (`docs/phases.md`) and record the evidence in `docs/progress.md`.
 - **Champion/challenger:** the live model is the champion. Any change (parameter, feature, source,
   model) is a challenger, backtested on 6–8 GWs it hasn't seen plus the season so far. It replaces
