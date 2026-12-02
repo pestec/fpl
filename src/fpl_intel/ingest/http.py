@@ -32,7 +32,9 @@ class FetchError(RuntimeError):
         self.reason = reason
 
 
-def _retry_after_seconds(response: httpx.Response) -> float | None:
+def _retry_after_seconds(
+    response: httpx.Response, wall_clock: Callable[[], float] = time.time
+) -> float | None:
     value = response.headers.get("Retry-After")
     if value is None:
         return None
@@ -42,7 +44,7 @@ def _retry_after_seconds(response: httpx.Response) -> float | None:
         pass
     try:  # HTTP-date form
         when = parsedate_to_datetime(value)
-        return max(0.0, when.timestamp() - time.time())
+        return max(0.0, when.timestamp() - wall_clock())
     except (TypeError, ValueError):
         return None
 
@@ -63,6 +65,7 @@ class ThrottledClient:
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         rng: random.Random | None = None,
+        wall_clock: Callable[[], float] = time.time,
     ) -> None:
         s = settings if settings is not None else load_source_settings("fpl")
         missing = [k for k in REQUIRED_KEYS if k not in s]
@@ -78,6 +81,7 @@ class ThrottledClient:
         self._sleep = sleep
         self._clock = clock
         self._rng = rng or random.Random()
+        self._wall_clock = wall_clock
         self._last_start: float | None = None
         self._client = httpx.Client(
             transport=transport,
@@ -113,7 +117,7 @@ class ThrottledClient:
                 if status != 429 and status < 500:
                     return response
                 reason = f"HTTP {status}"
-                retry_after = _retry_after_seconds(response)
+                retry_after = _retry_after_seconds(response, self._wall_clock)
             if attempt < self.max_attempts - 1:
                 backoff = self.backoff_base * 2**attempt + self._rng.uniform(0, MAX_JITTER_SECONDS)
                 self._sleep(max(backoff, retry_after) if retry_after is not None else backoff)
