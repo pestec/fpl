@@ -1,6 +1,6 @@
 # Contract — Bronze layer (FPL API)
 
-Owner: backend-engineer · Phase 1 · Status: **v1.2 (2026-12-02)** — see §8 changelog
+Owner: backend-engineer · Phase 1 · Status: **v1.3 (2026-12-02)** — see §8 changelog
 Consumers: `transform/silver/*`, gate tests, ops-runner.
 
 ## 1. Settings: `config/sources.yaml` (new, created in T1)
@@ -48,7 +48,13 @@ data/bronze/fpl/{gw:02d}/{run_ts}/
   top100/transfers/{entry_id}.json      # entry/{entry_id}/transfers/
 ```
 - `gw` = the bootstrap event with `is_current == true`; `0` before GW1. Zero-padded, 2 digits.
+  **`00` is also where an aborted run goes when bootstrap itself failed** (no gw is known): its manifest
+  has `complete: false` and an empty `files` list. Readers therefore **select by file**
+  (`latest_file`, `all_files`, `latest_files_glob`), never by gw folder, `max(gw)` or position in
+  `list_runs()`, and take the current gw from bootstrap `is_current`.
 - `run_ts` = UTC start time of the run, format `%Y%m%dT%H%M%SZ` (for example `20261202T070000Z`).
+  Two runs started in the same second collide and the second raises `FileExistsError` (append-only,
+  by design). Schedulers must never start two runs in the same second.
 - Files hold the **exact response bytes** (`response.content`). No re-serialisation, no pretty-printing.
 - Files are opened with mode `"xb"`. Writing an existing path raises; nothing ever deletes or
   rewrites anything under `data/bronze/`.
@@ -116,7 +122,29 @@ data/bronze/fpl/{gw:02d}/{run_ts}/
 
 `src/fpl_intel/ingest/fpl_api.py`
 - `ingest(mode: Literal["daily","full"], client=None, now=None) -> Path` returns the run directory.
-- CLI: `uv run python -m fpl_intel.ingest.fpl_api --mode full|daily`.
+  Raises `IngestAborted` (after writing the manifest) when bootstrap or fixtures fail.
+  - **Settings:** if a `client` is passed, its `client.settings` (e.g. `top_n`, `top100_league_id`)
+    take precedence; otherwise a `ThrottledClient` is built from `load_source_settings("fpl")` and
+    closed at the end. Team id always from `config/team.yaml`.
+  - **`now`** (UTC `datetime`) sets `run_ts`; when injected it also drives `started_at`,
+    `fetched_at` and `finished_at` (deterministic tests).
+  - **Errors:** a non-2xx response → `record_error(url, "HTTP <code>", 1)` (exactly one request was
+    made); retry exhaustion → `record_error(url, reason, FetchError.attempts)`. Neither is written.
+  - **Malformed bodies:** a 2xx body that is not valid JSON, or lacks a key the ingest needs to
+    continue (`events`, `elements`, `history.current`, `standings.results`, ...), is recorded with
+    `record_error(url, "malformed: <ExcType>: <message>", 1)` and **not** written. For bootstrap or
+    fixtures this aborts (`IngestAborted`, manifest `complete: false`; for bootstrap under gw `00`).
+    Elsewhere the run continues and skips only the fetches that depend on that body. No raw
+    traceback escapes the CLI for these cases.
+  - **Standings:** fetch `?page_standings=N` from 1 while `has_next` is true and fewer than `top_n`
+    distinct entries are collected. Entries are de-duplicated by entry id (a live league can shift
+    between pages), so `top100/picks` may hold slightly fewer than `top_n` entries. Stop also when a
+    page adds no new entry, and never fetch more than `ceil(top_n / 50) + 2` pages. Raw pages are
+    stored unmodified.
+- CLI: `uv run python -m fpl_intel.ingest.fpl_api --mode full|daily`. **Exit codes:** `0` complete;
+  `2` incomplete (manifest written, `errors` non-empty); `1` aborted (`IngestAborted`); `3` any other
+  unexpected exception. `make ingest && make build` therefore stops on an incomplete run on purpose:
+  inspect `errors` first, then run `make build` by hand if the run is usable.
 - Order: bootstrap → fixtures → (full) entry/history/transfers/picks → event-live → standings →
   top100 picks/transfers → element-summaries (the long one last, so a failure there leaves the
   rest saved). One failed element-summary is recorded in `errors` and the run continues; a failed
@@ -149,7 +177,7 @@ data/bronze/fpl/{gw:02d}/{run_ts}/
   team `name` and the region fields `player_region_name`, `player_region_iso_code_short`,
   `player_region_iso_code_long` (`player_region_id` → `0`), and for every private league in
   `leagues.classic[]` and `leagues.h2h[]` (`league_type == "x"`) its `name` and a non-null
-  `short_name`. Public/system leagues (`league_type == "s"`, e.g. overall league 314, club and
+  `short_name` (→ `"REDACTED"`) and its `admin_entry` (→ `0`). Public/system leagues (`league_type == "s"`, e.g. overall league 314, club and
   country leagues) keep their names. Never scrub `name` elsewhere: in
   bootstrap it is a club or event name.
 - `tests/conftest.py` provides `fpl_mock_transport` (serves the fixtures by URL path) and
@@ -166,3 +194,7 @@ data/bronze/fpl/{gw:02d}/{run_ts}/
   responses (callers check `status_code`, non-2xx → `record_error`, not written); Retry-After sleep
   = `max(backoff, retry_after)`; injectable `rng` (and `clock`) on `ThrottledClient`; `paths.py`
   helpers (`bronze_dir`, `silver_dir`, `duckdb_path`, `load_source_settings`).
+- **v1.3 (2026-12-02)** — from the T2 QA review, owner-approved: gw `00` for an aborted bootstrap and
+  the select-by-file rule; same-second runs collide; `attempts=1` for non-2xx; supplied client
+  settings take precedence; injected `now` drives all timestamps; malformed-body handling; standings
+  de-duplication and page cap; CLI exit codes 0/2/1/3; private leagues' `admin_entry` scrubbed to 0.

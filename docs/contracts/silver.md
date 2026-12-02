@@ -1,6 +1,6 @@
 # Contract — Silver layer
 
-Owner: backend-engineer · Phase 1 · Status: **v1 (2026-12-02)**
+Owner: backend-engineer · Phase 1 · Status: **v1.1 (2026-12-02)** — see §4 changelog
 Consumers: phase 2 models (`models/`, `sim/`), phase 3 optimisers/analysis, grading.
 
 ## 0. General rules
@@ -15,10 +15,17 @@ Consumers: phase 2 models (`models/`, `sim/`), phase 3 optimisers/analysis, grad
 - **Selection rule.** State tables use the latest bronze copy of a file (`latest_file`). History tables
   union across files as stated per table. Ties are impossible (`run_ts` is unique).
 - `bronze_run_ts` (Utf8) records which bronze run a row came from.
-- Validation with **pandera (polars backend)**. Each table has a schema in
-  `src/fpl_intel/transform/schemas.py` plus table-level checks; any failure raises
-  `SilverValidationError` naming the table and check. Unknown extra API fields are ignored;
-  **missing** required API fields raise (schema drift fails loudly).
+- Validation with **pandera (polars backend)**; any failure raises `SilverValidationError` naming the
+  table and check. Unknown extra API fields are ignored. **Every mapped API key is required, even for
+  nullable columns:** a missing key raises (schema drift fails loudly), a `null` value is allowed only
+  where the column is nullable. T4/T5 apply the same rule to element-summary, history and picks keys.
+- **Each table declares its own schema.** `src/fpl_intel/transform/silver/{table}.py` exposes, next to
+  `build(ctx)`, the module constants `COLS` (column name → dtype, nullable, API source, in output
+  order), `PK` (list of key columns) and optionally `CHECKS` (table-level check functions).
+  `transform/schemas.py` holds only the shared machinery (`SilverValidationError`, the column-spec
+  type, `validate()`, reusable check helpers) and has **no per-table entries**. `build.py` collects
+  `COLS`/`PK`/`CHECKS` from the registered modules. Adding a table never edits `schemas.py` or
+  `build.py`; a module still raising `NotImplementedError` is skipped.
 - Config: team id from `config/team.yaml`, sell-price rule from `config/rules.yaml`
   (`prices.sell_profit_share`), top-N from `config/sources.yaml`.
 
@@ -26,13 +33,27 @@ Consumers: phase 2 models (`models/`, `sim/`), phase 3 optimisers/analysis, grad
 - `src/fpl_intel/transform/build.py`: `build_silver(data_dir=None) -> dict[str, TableFingerprint]`.
 - Registry: `SILVER_TABLES: dict[str, Callable[[BronzeReader/ctx], pl.DataFrame]]` in build order:
   `teams, gameweeks, players, fixtures, prices_daily, player_gw, team_gw, my_entry_gw, my_squad, top100_picks`.
-  Each builder lives in `src/fpl_intel/transform/silver/{table}.py` and exposes `build(ctx) -> pl.DataFrame`.
-  Builders that need other silver tables get them from `ctx.tables[name]` (built earlier in the same run).
+  Each builder lives in `src/fpl_intel/transform/silver/{table}.py` and exposes `build(ctx) -> pl.DataFrame`
+  plus `COLS`, `PK`, `CHECKS` (§0). Builders that need other silver tables get them from
+  `ctx.tables[name]` (built earlier in the same run).
+- `src/fpl_intel/transform/context.py`: `BuildContext` (bronze readers, `latest_json(table, rel_path)`,
+  `ctx.tables`) and `extract(table, records, extra)` (maps API records to `COLS`, enforcing the
+  missing-key rule). Builders read bronze **only** through it.
+- **Bronze selection is by file only** (`latest_file` / `all_files` / `latest_files_glob`). Never pick a
+  run by its gw folder, `max(gw)` or position in `list_runs()`: an aborted ingest leaves a gw-`00` run
+  with no files (bronze §3). The current gw comes from bootstrap `events[].is_current`.
 - CLI: `uv run python -m fpl_intel.transform.build` → `make build`.
 - `TableFingerprint = {rows: int, sha256: str, columns: list[str]}`; sha256 over `df.write_csv()`
   bytes of the sorted frame (deterministic, independent of parquet metadata).
 - Writes `data/silver/_manifest.json`: `{"built_at": iso, "tables": {name: fingerprint}}`.
   `built_at` is the only non-deterministic field.
+- **Atomic write.** All tables are built and validated in memory first; a validation failure writes
+  nothing. Then: write every Parquet file and `_manifest.json` into a fresh sibling directory
+  `data/silver.tmp-{run}/`; rename the current `data/silver/` to `data/silver.old-{run}/`, rename the
+  tmp dir to `data/silver/`, then delete the old dir. DuckDB: all `silver.*` tables are replaced in
+  **one transaction**, and `silver.*` tables the build no longer produces are dropped in the same
+  transaction. A build starts by deleting leftover `silver.tmp-*` dirs; if `data/silver/` is missing
+  but a `silver.old-*` exists, it is restored first. Readers never see a mix of two builds.
 
 ## 2. Tables
 
@@ -43,7 +64,7 @@ Consumers: phase 2 models (`models/`, `sim/`), phase 3 optimisers/analysis, grad
 | code | Int32 | code |
 | name | Utf8 | name |
 | short_name | Utf8 | short_name |
-| strength | Int32 | strength |
+| strength | Int32 **nullable** | strength (deprecated: `null` for all 20 teams in the live API; key still required) |
 | strength_attack_home / strength_attack_away | Int32 | same |
 | strength_defence_home / strength_defence_away | Int32 | same |
 | strength_overall_home / strength_overall_away | Int32 | same |
@@ -53,7 +74,8 @@ Consumers: phase 2 models (`models/`, `sim/`), phase 3 optimisers/analysis, grad
 ### `gameweeks` — PK `gw` — source: latest bootstrap → `events`
 `gw Int32 (id)`, `name Utf8`, `deadline_time Datetime UTC`, `finished Boolean`, `data_checked Boolean`,
 `is_previous Boolean`, `is_current Boolean`, `is_next Boolean`, `n_fixtures Int32` (from silver
-fixtures count; fill after fixtures, or compute from the fixtures bronze file), `bronze_run_ts`.
+fixtures count; computed from the same latest `fixtures.json` inside the gameweeks builder, counting
+fixtures whose `event` equals the gw; unscheduled fixtures, `event` null, count for no gw), `bronze_run_ts`.
 **Checks:** 38 rows; at most one `is_current`, at most one `is_next`.
 
 ### `players` — PK `player_id` — source: latest bootstrap → `elements`
@@ -89,11 +111,12 @@ fixtures count; fill after fixtures, or compute from the fixtures bronze file), 
 `started Boolean`, `finished Boolean`, `finished_provisional Boolean`, `bronze_run_ts`.
 (The per-fixture `stats` array is not in silver; it is in bronze if needed later.)
 **Checks:**
-- 380 rows; each ordered pair (team_h, team_a) exactly once; team_h ≠ team_a; both ∈ teams.
-- **10 fixtures per GW**: every gw with exactly 10 fixtures passes. A gw with ≠ 10 fixtures is only
-  allowed if no team appears more than twice in it (blank/double GW), and it is listed in
-  the build log as BLANK/DOUBLE. Today all 38 GWs have 10. *(Interpretation flagged to owner:
-  strict "10 per GW" would fail the first blank GW of the season.)*
+- n·(n−1) rows where n = rows in silver `teams` (= 380 for 20 teams); each ordered pair
+  (team_h, team_a) exactly once; team_h ≠ team_a; both ∈ teams.
+- **No team appears more than twice in any GW** (applies to every GW, including those with 10).
+- **10 fixtures per GW**: a gw with ≠ 10 fixtures passes only under the rule above and is listed in
+  the build log as `BLANK/DOUBLE`. Today all 38 GWs have 10. *(Owner-approved: strict "10 per GW"
+  would fail the first blank GW of the season.)*
 - finished ⇒ both scores non-null.
 
 ### `prices_daily` — PK `(snapshot_date, player_id)` — source: **every** bronze `bootstrap-static.json`
@@ -188,3 +211,10 @@ captain per entry; player_id ∈ players.
 ## 3. Determinism (gate)
 `build_silver()` run twice on the same bronze gives identical `{rows, sha256}` for every table
 (`tests/transform/test_determinism.py`). No `now()`, randomness or dict-order dependence inside builders.
+
+## 4. Changelog
+- **v1.1 (2026-12-02)** — from the T3 QA review, owner-approved: `teams.strength` nullable (null in the
+  live API); per-table `COLS`/`PK`/`CHECKS` declared in each silver module, `schemas.py` keeps only
+  shared machinery; `context.py` documented; select bronze by file only; missing-key rule spelled out;
+  ≤2-per-team check on every GW; `n_fixtures` from `fixtures.json` excluding unscheduled; fixture total
+  = n(n−1); atomic silver write (tmp dir + swap, one DuckDB transaction).

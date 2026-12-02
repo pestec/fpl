@@ -7,13 +7,13 @@ Environment note: `make` is on PATH (Claude Code restarted 2026-12-02). The Post
 `uv run pytest -q -x -m "not slow"` after every Edit/Write; a failure there is a real test failure.
 
 ```
-T1 bronze core + fixtures ──► T2 fpl_api ingest ─────────────────────┐
-                          └─► T3 silver core (teams, gw, players,    │
-                                fixtures, prices_daily, build, duckdb)│
-                                   ├─► T4 player_gw + team_gw          │
-                                   └─► T5 my_entry_gw, my_squad, top100│
-                                                    T6 gate e2e test ◄─┘
+T1 bronze core ─► T2 ingest ─────────────────────────────► T2b ingest hardening + atomic silver ─┐
+             └──► T3 silver core ─► T3b per-table schemas ─┬► T4 player_gw + team_gw             ├► T6 gate
+                                                           └► T5 my_entry_gw, my_squad, top100 ──┘
 ```
+Order (owner, 2026-12-02): contracts → T3b → **T4, T5 and T2b in parallel** → T6 → phase 1 gate.
+Every task branches from `main` and is merged into `main` after a qa-reviewer PASS.
+Status: T1, T2, T3 merged.
 
 ## T1 — HTTP client, bronze writer/reader, recorded fixtures
 - **Owner:** backend-engineer · **Depends on:** none
@@ -61,27 +61,71 @@ T1 bronze core + fixtures ──► T2 fpl_api ingest ────────�
   - Parquet in `data/silver/`, DuckDB `silver.*` tables queryable; `_manifest.json` fingerprints.
   - Determinism: building twice gives identical fingerprints.
 
+## T3b — Per-table schema declarations (refactor) + `strength` null test
+- **Owner:** backend-engineer · **Depends on:** T3 · **Blocks:** T4, T5, T2b
+- **Files:** `transform/schemas.py`, `transform/build.py`, `transform/silver/*.py` (all ten modules),
+  `tests/transform/*`.
+- **Goal:** silver contract v1.1 §0/§1. Each `silver/{table}.py` declares `COLS`, `PK` and optional
+  `CHECKS` next to `build(ctx)`; `schemas.py` keeps only shared machinery (no per-table entries);
+  `build.py` collects them from the registered modules. After this, adding a table edits only its
+  own module and its own tests. Pure refactor: no output change.
+- **Acceptance:**
+  - Fingerprints of all five core tables are identical before and after (record them on main first
+    and assert them in a test).
+  - `schemas.py` and `build.py` contain no per-table column/key entries (only the registry order).
+  - The five stubs stay skipped; a test registers a fake table module and builds it without touching
+    `schemas.py` or `build.py`.
+  - A module missing `COLS` or `PK` fails loudly at build time, naming the module.
+  - **New test:** `teams.strength` is null for all 20 teams built from the recorded fixtures; the
+    column is declared nullable while the key stays required (missing key → `SilverValidationError`).
+  - `test_null_player_id` matches the specific schema failure on `player_id`.
+  - All existing tests pass; `make test` and `make lint` green.
+
 ## T4 — Silver `player_gw` + `team_gw`
-- **Owner:** backend-engineer · **Depends on:** T3 · **Parallel with:** T5
-- **Files:** `transform/silver/player_gw.py`, `transform/silver/team_gw.py`, schemas in `transform/schemas.py`
-  (add, don't restructure), `tests/transform/test_player_gw.py`, `tests/transform/test_team_gw.py`.
+- **Owner:** backend-engineer · **Depends on:** T3b · **Parallel with:** T5, T2b
+- **Files:** `transform/silver/player_gw.py`, `transform/silver/team_gw.py` (each with its own `COLS`/`PK`/`CHECKS`;
+  no edits to `schemas.py` or `build.py`), `tests/transform/test_player_gw.py`, `tests/transform/test_team_gw.py`.
 - **Acceptance:** contract checks; team_id derived from the fixture (test with a player who changed club,
   synthetic); a duplicate (player, fixture) fails; team_gw has 2 rows per finished fixture, xgc = opponent xg,
   goals from fixtures; a double GW gives two player rows with the same gw.
 
 ## T5 — Silver `my_entry_gw`, `my_squad`, `top100_picks`
-- **Owner:** backend-engineer · **Depends on:** T3 · **Parallel with:** T4. `my_squad` uses `player_gw` for initial
+- **Owner:** backend-engineer · **Depends on:** T3b · **Parallel with:** T4, T2b. `my_squad` uses `player_gw` for initial
   purchase prices: if T4 hasn't merged, read the element-summary bronze directly through a small helper, or build the
   T5 branch on top of the merged T4.
-- **Files:** `transform/silver/{my_entry_gw,my_squad,top100_picks}.py`, schemas, tests.
+- **Files:** `transform/silver/{my_entry_gw,my_squad,top100_picks}.py` (each with its own `COLS`/`PK`/`CHECKS`;
+  no edits to `schemas.py` or `build.py`), tests under `tests/transform/`.
 - **Acceptance:**
   - Sell-price table tests: purchase 50 / now 53 → 51; 50/54 → 52; 50/55 → 52; 50/48 → 48; 50/50 → 50; share read from rules.yaml.
   - Purchase price from the latest non-Free-Hit transfer; initial-squad fallback; a Free Hit GW as the latest picks → previous squad.
   - my_squad checks (15, 2/5/5/3, ≤3/club, one C/VC) and their failure tests.
   - top100: 15 per entry, top_n entries, one captain, no name columns; union across runs, later run wins per gw.
 
+## T2b — Ingest hardening + atomic silver writes
+- **Owner:** backend-engineer · **Depends on:** T2, T3b · **Parallel with:** T4, T5
+- **Files:** `ingest/fpl_api.py`, `tests/ingest/test_fpl_api.py`, `tests/fixtures/fpl/record_fixtures.py`,
+  `tests/fixtures/fpl/api/entry/312597/entry.json`, `tests/ingest/test_bronze.py` (scrub test),
+  `transform/build.py` (write step only), `tests/transform/test_atomic_write.py` (new).
+  Do **not** edit `transform/silver/*`, `schemas.py` or `context.py` (T4/T5 are working there).
+- **Acceptance (bronze contract v1.3, silver contract v1.1):**
+  - Standings: `has_next: true` with an empty or all-duplicate page stops; never more than
+    `ceil(top_n/50)+2` pages; tested.
+  - Malformed bodies: non-JSON bootstrap 200 → `IngestAborted`, manifest under gw `00`,
+    `complete=false`; non-JSON fixtures → abort; malformed `history.json` / standings → recorded as
+    `malformed: ...`, not written, dependent fetches skipped, run continues; no raw traceback from the CLI.
+  - CLI exit codes 0/2/1/3 each tested; the default-client path (no `client` passed) tested with
+    `ThrottledClient` patched onto the mock transport, and the client is closed.
+  - `test_config_driven_ids` uses a non-default league id and the mock handler asserts it in the URL.
+  - Private leagues' `admin_entry` → `0` in `record_fixtures.py` and in the committed `entry.json`
+    (apply the recorder's scrub function; no re-recording); test asserts it for every
+    `league_type == "x"` league.
+  - Atomic silver write per silver v1.1 §1: tmp dir + swap, leftover tmp/old dirs handled, one DuckDB
+    transaction that also drops `silver.*` tables no longer produced. Tests: a failure injected during
+    the Parquet write leaves the previous `data/silver/` and DuckDB tables intact; a stale DuckDB
+    table is dropped; leftover `silver.tmp-*` is cleaned; fingerprints unchanged.
+
 ## T6 — Gate: end-to-end offline replay + live run
-- **Owner:** backend-engineer (test), ops-runner (live run), qa-reviewer (gate review) · **Depends on:** T2, T4, T5
+- **Owner:** backend-engineer (test), ops-runner (live run), qa-reviewer (gate review) · **Depends on:** T2b, T4, T5
 - **Files:** `tests/test_e2e_phase1.py`.
 - **Acceptance:** with `FPL_DATA_DIR=tmp_path` and the mock transport: `ingest("full")` → `build_silver()` → all
   validations pass → `build_silver()` again → identical fingerprints for all 10 tables. Then ops-runner runs
