@@ -17,6 +17,27 @@ Template:
 
 ---
 
+## 2026-12-02 — Phase 1 — T6 test merged (end-to-end offline gate test)
+- Branch / commits: `worktree-agent-a93663dc4d3a6ae53` (0c5f771) → merged to main as d026ae4; worktree
+  and branch removed.
+- Agent(s): backend-engineer (test), qa-reviewer (PASS).
+- What changed: `tests/test_e2e_phase1.py` only. It runs a full ingest over the recorded fixtures (mock
+  transport) → `build_silver()` → gate checks → second build → rebuild from scratch.
+- Evidence (offline gate, items 1-offline, 2 and 3): main after merge `make test` 262 passed, 1 skipped;
+  lint green; the test takes 1.4 s.
+  - The bronze manifest is complete with no errors.
+  - All 10 tables are built, and Parquet, DuckDB and `_manifest.json` agree.
+  - 20 teams; 38 GWs × 10 fixtures, no team more than twice in any GW; no null player ids; player_gw
+    unique per (player, fixture); my_squad 15.
+  - Fingerprints are identical on rebuild and on a from-scratch rebuild.
+  - Row counts: teams 20, gameweeks 38, players 50, fixtures 380, prices_daily 50, player_gw 649,
+    team_gw 240, my_entry_gw 13, my_squad 15, top100_picks 45.
+- Follow-ups (non-blocking): assert each fingerprint against its Parquet file on disk; replace the
+  exact-10-per-GW assertion with the contract rule; `docs/phases.md` still says "10 fixtures per GW"
+  (align with the owner-approved blank/double rule).
+- Remaining for the gate: the live run (ops-runner: `make ingest && make build` against the live API,
+  then a second build) and the gate review.
+
 ## 2026-12-02 — Phase 1 — T5 merged (silver my_entry_gw, my_squad, top100_picks)
 - Branch / commits: `worktree-agent-a6fba4e3bd9743b38` (f37fe0b, 4ac3264 merge of main, d2e8be7) →
   merged to main as b7e6abd; worktree and branch removed.
