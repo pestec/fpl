@@ -1,0 +1,10 @@
+# External data sources. Read by ingest code; nothing here is hard-coded in modules.
+fpl:
+  base_url: "https://fantasy.premierleague.com/api"
+  user_agent: "fpl-intel/0.1 (personal research)"   # generic, no personal details
+  max_requests_per_second: 2.0
+  timeout_seconds: 20
+  max_retries: 5            # TOTAL attempts incl. the first; retry on 429, 5xx, timeouts, connection errors
+  backoff_base_seconds: 1.0 # sleep = base * 2**attempt (+ jitter <= 0.25 s), honour Retry-After
+  top100_league_id: 314     # overall league
+  top_n: 100
