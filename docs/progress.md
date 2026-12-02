@@ -17,6 +17,25 @@ Template:
 
 ---
 
+## 2026-12-02 — Phase 1 — T3 merged (silver core: build, DuckDB, 5 tables)
+- Branch / commits: `worktree-agent-a99f884f940daadd6` (4abe699, 2bdd920 merge of main, 95ed27c) → merged
+  to main as 09d3148.
+- Agent(s): backend-engineer (build), qa-reviewer (PASS).
+- What changed: `transform/build.py` (`SILVER_TABLES` registry, `build_silver()`, Parquet, DuckDB,
+  `_manifest.json`, CLI), `transform/schemas.py` (`SilverValidationError`, pandera schemas),
+  `transform/context.py`, silver `teams/gameweeks/players/fixtures/prices_daily` + 5 skipped stubs,
+  Makefile `build`, `pandera[polars]` dependency.
+- Evidence: `make test` 87 passed on main after merge; `make lint` green. QA ran `make build` on a temp
+  bronze: teams 20, gameweeks 38, players 50, fixtures 380, prices_daily 50. Every T3 validation case
+  raises `SilverValidationError`; determinism (double build, rebuild from scratch) identical. Aborted
+  gw-00 run verified harmless in code: all reads go through `latest_file`/`all_files`.
+- Open issues / next step: silver contract amendments needed (teams.`strength` nullable: null for all
+  20 teams in the live API; ≤2-per-team check applies to every GW; `n_fixtures` from fixtures.json
+  excluding unscheduled; total fixtures = n(n-1); `context.py` in file list). Non-blocking QA notes:
+  silver write is not atomic (temp + rename); `test_null_player_id` match too loose; no explicit
+  test that `strength` is null. T4 and T5 both append to `TABLE_COLS`/`PRIMARY_KEYS`/`TABLE_CHECKS`
+  in `schemas.py` → small merge conflict risk if run in parallel.
+
 ## 2026-12-02 — Phase 1 — T2 merged (fpl_api ingest, make ingest / ingest-daily)
 - Branch / commits: `worktree-agent-a18e1a34ab3813c4b` (e271db4) → merged to main as 6de7937.
 - Agent(s): backend-engineer (build), qa-reviewer (PASS).
