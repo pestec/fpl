@@ -17,6 +17,22 @@ Template:
 
 ---
 
+## 2026-12-02 — Design — D1 merged (v2 UI spec, tokens, component gallery; owner approved)
+- Branch / commits: `worktree-agent-a8f7d4d8bcd2d1488` (b257388, 6b77983) → merged to main as 6688f9b.
+- Agent(s): motion-designer (design), qa-reviewer (PASS on b257388, PASS on the 6b77983 delta), owner
+  approval 2026-12-02.
+- What changed: `docs/design/ui-spec.md` (six pages, shared states, motion, accessibility, data needs,
+  shadcn/Motion map, 12 open questions), `docs/design/tokens/{tokens.css,tailwind.tokens.ts}`,
+  `docs/design/gallery/` (self-contained, fictional sample data). Design only; no source changes.
+- Evidence: `make test-fast` 262 passed, 1 skipped and `make lint` green on the branch. Gallery run in
+  Chrome in full and reduced motion with no JS errors; max data-change motion 280 ms (cap 300 ms);
+  29 sampled contrast pairs pass AA (disabled text 3.55, exempt).
+- Open issues / next step: tech-lead writes `docs/design/migration-plan.md` (FastAPI endpoints per
+  page). Proposed gold tables `gold.drivers` and `gold.runs` need quant-researcher sign-off. QA note:
+  `latest_bronze_run_ts` is not in silver `_manifest.json`; the API must read bronze run timestamps.
+  The 12 open questions in spec §12 are unanswered. The v2 build itself stays gated (phase 5 unless
+  the owner pulls it forward).
+
 ## 2026-12-02 — Phase 1 — T6 test merged (end-to-end offline gate test)
 - Branch / commits: `worktree-agent-a93663dc4d3a6ae53` (0c5f771) → merged to main as d026ae4; worktree
   and branch removed.
