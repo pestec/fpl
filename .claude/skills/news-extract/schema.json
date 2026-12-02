@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "fpl-intel/news-extract.schema.json",
+  "title": "FPL news extraction batch",
+  "type": "object",
+  "required": ["gw", "extracted_at", "records"],
+  "additionalProperties": false,
+  "properties": {
+    "gw": { "type": "integer", "minimum": 1, "maximum": 38 },
+    "extracted_at": { "type": "string", "format": "date-time" },
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "player_id", "player_name", "team", "status", "expected_minutes",
+          "confidence", "source_url", "source_type", "quote", "published_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "player_id": { "type": ["integer", "null"] },
+          "player_name": { "type": "string", "minLength": 1 },
+          "team": { "type": "string", "minLength": 1 },
+          "status": { "enum": ["available", "doubtful", "injured", "suspended", "unknown"] },
+          "expected_minutes": { "enum": ["start", "likely_start", "bench", "out", "unknown"] },
+          "return_estimate": { "type": ["string", "null"] },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+          "source_url": { "type": "string", "format": "uri", "pattern": "^https?://" },
+          "source_type": {
+            "enum": ["press_conference", "club_site", "ffscout", "the_false_9", "fpl_api", "other"]
+          },
+          "quote": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "published_at": { "type": ["string", "null"] },
+          "notes": { "type": "string" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,57 @@
+# fpl-intel - run `make help` for targets.
+# Recipes are kept to plain `uv ...` commands so they work under both cmd.exe (Windows make)
+# and sh (Linux cloud runs). Pipeline targets fail loudly until their phase implements them.
+
+.DEFAULT_GOAL := help
+.PHONY: help setup test test-fast lint fmt ingest build project sim report grade backtest app
+
+help:
+	@echo Targets:
+	@echo   setup      install dependencies with uv
+	@echo   test       full pytest suite
+	@echo   test-fast  pytest without slow tests, stop at first failure (used by the edit hook)
+	@echo   lint       ruff check + format check
+	@echo   fmt        ruff fix + format
+	@echo   ingest     pull sources into data/bronze            (phase 1)
+	@echo   build      bronze to silver to gold features        (phase 1)
+	@echo   project    team ratings + player projections        (phase 2)
+	@echo   sim        Monte Carlo simulation                   (phase 2)
+	@echo   report     optimisers + weekly Markdown report      (phase 3)
+	@echo   app        Streamlit dashboard                      (phase 3)
+	@echo   grade      grade last GW predictions, scorecard     (phase 4)
+	@echo   backtest   backtest champion vs challenger          (phase 4)
+
+setup:
+	uv sync
+
+test:
+	uv run pytest -q
+
+test-fast:
+	uv run pytest -m "not slow" -x -q
+
+lint:
+	uv run ruff check .
+	uv run ruff format --check .
+
+fmt:
+	uv run ruff check --fix .
+	uv run ruff format .
+
+# --- pipeline (stubs until implemented) -------------------------------------
+ingest:
+	$(error make ingest: not implemented yet - phase 1)
+build:
+	$(error make build: not implemented yet - phase 1)
+project:
+	$(error make project: not implemented yet - phase 2)
+sim:
+	$(error make sim: not implemented yet - phase 2)
+report:
+	$(error make report: not implemented yet - phase 3)
+app:
+	$(error make app: not implemented yet - phase 3)
+grade:
+	$(error make grade: not implemented yet - phase 4)
+backtest:
+	$(error make backtest: not implemented yet - phase 4)

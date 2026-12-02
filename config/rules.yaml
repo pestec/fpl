@@ -1,0 +1,31 @@
+# FPL game rules the platform enforces. Source of truth for code; mirrored in CLAUDE.md.
+# Check at the start of every season - rules change between seasons.
+season: "2026-27"
+
+squad:
+  size: 15
+  positions: {GKP: 2, DEF: 5, MID: 5, FWD: 3}
+  max_per_club: 3
+  starting_xi: 11
+  formation_min: {GKP: 1, DEF: 3, MID: 2, FWD: 1}
+  formation_max: {GKP: 1, DEF: 5, MID: 5, FWD: 3}
+
+transfers:
+  free_per_gw: 1
+  max_banked_free: 5
+  hit_cost: 4
+
+prices:
+  # sell price = purchase price + half the rise, rounded down to 0.1m; no profit on falls
+  sell_profit_share: 0.5
+  rounding: floor_0.1
+
+cards:
+  yellow_ban_threshold: 5
+  yellow_ban_before_club_game: 19   # 5 yellows before a club's 19th game -> 1-match ban
+  yellow_ban_matches: 1
+
+chips:
+  first_set_expires_after_gw: 19
+  # Free Hit, Wildcard, Bench Boost, Triple Captain - one of each per half-season
+  names: [freehit, wildcard, bboost, 3xc]

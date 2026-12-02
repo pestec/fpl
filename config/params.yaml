@@ -1,0 +1,29 @@
+# Tunable model parameters. Versioned: bump `version` on every change and record
+# the backtest that justified it in docs/progress.md (or the experiment PR).
+# Starting values are the ones used for the GW10-13 recommendations (docs/PLAN.md).
+version: 0
+updated: 2026-12-02
+source: "docs/PLAN.md - What the current model uses"
+
+team_strength:
+  season_weight: 0.60      # season vs last-5-GW blend for attack/defence indices
+  recent_weight: 0.40
+  recent_window_gws: 5
+  home_factor: 1.07
+  away_factor: 0.93
+  shrinkage: null          # to be fitted (early-season shrink toward league mean)
+
+player_attack:
+  season_weight: 0.50      # xG/90, xA/90 blend
+  recent_weight: 0.50
+  recent_window_gws: 6
+
+minutes:
+  window_gws: 6
+
+defensive_contribution:
+  threshold_def: 10
+  threshold_mid_fwd: 12
+
+bonus:
+  scale: 1.0

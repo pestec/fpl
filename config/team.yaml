@@ -1,0 +1,17 @@
+# Who we are optimising for. Read by every pipeline step; never hard-code these.
+team_id: 312597
+season: "2026-27"
+
+# Planning horizon for transfer paths (GW+1 .. GW+horizon)
+horizon_gws: 6
+
+# Risk appetite for captaincy and transfers:
+#   safe     -> prefer low blank %
+#   balanced -> highest expected value
+#   bold     -> prefer high haul %
+risk_appetite: balanced
+
+# Monte Carlo defaults
+sim:
+  n_sims: 5000
+  seed: 13

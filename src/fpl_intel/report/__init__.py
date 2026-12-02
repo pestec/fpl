@@ -1,0 +1,1 @@
+"""Weekly Markdown report generation."""

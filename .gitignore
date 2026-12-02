@@ -1,0 +1,29 @@
+# data never goes in git (bronze/silver/gold, DuckDB); keep folder skeleton only
+data/**
+!data/**/
+!data/**/.gitkeep
+
+# python / tooling
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+mlruns/
+mlartifacts/
+.ipynb_checkpoints/
+
+# secrets
+.env
+.env.*
+
+# claude code local state
+.claude/settings.local.json
+.claude/worktrees/
+
+# os / editor
+.DS_Store
+Thumbs.db
