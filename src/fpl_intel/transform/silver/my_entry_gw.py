@@ -1,17 +1,75 @@
-"""silver.my_entry_gw - not implemented yet (T5). The registry skips this table until it is.
-
-Follow the template in player_gw.py: declare COLS and PK (and optional CHECKS) here.
-"""
+"""silver.my_entry_gw: one row per gameweek of the entry's history (docs/contracts/silver.md)."""
 
 from __future__ import annotations
 
 import polars as pl
 
-from fpl_intel.transform.context import BuildContext
+from fpl_intel.transform.context import BuildContext, extract
+from fpl_intel.transform.schemas import I32, UTF8, col, fail
+from fpl_intel.transform.silver._entry import req, rules, team_id
 
-COLS: dict = {}  # T5: declare the columns
-PK: list[str] = []  # T5: declare the key
+T = "my_entry_gw"
+
+COLS = {
+    "team_id": col(I32, src=None),
+    "gw": col(I32, src="event"),
+    "points": col(I32),
+    "total_points": col(I32),
+    "rank": col(I32, nullable=True),
+    "overall_rank": col(I32),
+    "bank": col(I32),
+    "value": col(I32),
+    "event_transfers": col(I32),
+    "event_transfers_cost": col(I32),
+    "points_on_bench": col(I32),
+    "chip": col(UTF8, nullable=True, src=None),
+    "bronze_run_ts": col(UTF8, src=None),
+}
+PK = ["gw"]
+
+
+def _check_contiguous(df: pl.DataFrame, tables: dict) -> None:
+    if df.height == 0:
+        fail(T, "must not be empty")
+    gws = df["gw"].to_list()
+    if gws != list(range(gws[0], gws[0] + len(gws))):
+        fail(T, "gw must ascend without gaps", f"{gws}")
+
+
+def _check_chips(df: pl.DataFrame, tables: dict) -> None:
+    allowed = set(rules()["chips"]["names"])
+    bad = set(df["chip"].drop_nulls().to_list()) - allowed
+    if bad:
+        fail(T, "unknown chip name", f"{sorted(bad)} not in {sorted(allowed)}")
+
+
+CHECKS = [_check_contiguous, _check_chips]
 
 
 def build(ctx: BuildContext) -> pl.DataFrame:
-    raise NotImplementedError("silver.my_entry_gw")
+    tid = team_id()
+    run, hist = ctx.latest_json(T, f"entry/{tid}/history.json")
+    _, entry = ctx.latest_json(T, f"entry/{tid}/entry.json")
+    if req(T, entry, "id", "entry.json") != tid:
+        fail(T, "entry.json id does not match config/team.yaml", f"{entry['id']} != {tid}")
+    started = req(T, entry, "started_event", "entry.json")
+    current = req(T, hist, "current", "history.json")
+    chips: dict[int, str] = {}
+    for c in req(T, hist, "chips", "history.json"):
+        ev = req(T, c, "event", "history.chips")
+        if ev in chips:
+            fail(T, "two chips in one gw", f"gw {ev}")
+        chips[ev] = req(T, c, "name", "history.chips")
+    df = extract(
+        T,
+        COLS,
+        current,
+        {
+            "team_id": lambda _: tid,
+            "chip": lambda rec: chips.get(rec["event"]),
+            "bronze_run_ts": lambda _: run.run_ts,
+        },
+    )
+    if df.height and df["gw"].min() != started:
+        fail(T, "history must start at the entry's started_event", f"{df['gw'].min()} != {started}")
+    return df
