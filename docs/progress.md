@@ -17,6 +17,26 @@ Template:
 
 ---
 
+## 2026-12-03 — Phase 2 — T2e diagnosis of the GW13 gap (analysis only, no code change)
+- Agent(s): quant-researcher (analysis; scripts and notes in the session scratchpad `t2e/`).
+- Method: per-player component breakdown + 15 alternative definitions re-simulated (200k sims each)
+  against `docs/reference/gw13.md`; current definitions reproduce the live run.
+- Findings (ranked):
+  1. **Simulator artefact (definition fix):** fractional expected bonus is added to every sim then
+     floored, so players with bonus/90 ≥ 1 can never blank (Haaland 0 % vs 62 %). Without fractional
+     bonus in the distribution, blank % error falls from 14.2 pp to ~2 pp for all 15.
+  2. **Bonus in the mean:** the chat model's means look like **no bonus** (or ~0.25 of bonus/90),
+     contradicting PLAN's "Bonus/90 … added per expected minute". Mean abs error: current 12.2 %
+     (3/15 within 5 %); no bonus 5.3 % (8/15); bonus ×0.25 4.0 % (10/15) — options within noise on
+     one week. **Owner decision needed** (params change ⇒ version bump + backtest).
+  3. **Attack ~15 % low except Brighton:** using the club xG from `team_strength` (60/40, last 5) as
+     the share denominator instead of the 50/50 last-6 re-blend gives 4.1 % mean error, 10/15 within
+     5 % (structural, no new parameter; reverses a T2a choice).
+  4. Ruled out: DC, goals conceded, saves. Unexplained: Rogers −11 % in every variant; rotation
+     defenders' minutes (Egan +8 %).
+- Expected after fixes 1 + 3 with no bonus: mean abs ~4.1 %, 10/15 within 5 %, blank ~2.8 pp,
+  haul ~1.1 pp. Open: is the gate's "~5 %" per player or on average?
+
 ## 2026-12-03 — Phase 2 — T2d merged; first live GW13 run (gap found)
 - Branch / commits: `worktree-agent-a0f7d4950b0ad7ff9` (688093f, 7a2af4b; agent hit turn limit after
   committing) → merged to main as bdf897e. Agent(s): quant-researcher, qa-reviewer (PASS), ops-runner.
