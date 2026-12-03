@@ -75,11 +75,13 @@ def player_fixture_frame(
     gw_from: int,
     gw_to: int,
     params: Mapping[str, Any] | None = None,
+    rules: Mapping[str, Any] | None = None,
 ) -> PlayerFixtureFrame:
     """Assemble availability, minutes and attack per player per fixture in `gw_from..gw_to`.
 
     `silver` needs `teams`, `team_gw`, `fixtures`, `players`, `player_gw`, `prices_daily`,
-    `gameweeks`. `gw_from` is the target (next) GW and must be after `as_of_gw`.
+    `gameweeks`. `gw_from` is the target (next) GW and must be after `as_of_gw`. `rules` (the
+    60-minute boundary) loads `config/rules.yaml` when None.
     """
     check_as_of(as_of_gw)
     if not as_of_gw < gw_from <= gw_to:
@@ -102,7 +104,7 @@ def player_fixture_frame(
     avail = pl.concat(
         [p_available(snap.players, gw, gw_from, params) for gw in range(gw_from, gw_to + 1)]
     )
-    minutes = minutes_profile(player_gw, as_of_gw, params).drop("matches_window")
+    minutes = minutes_profile(player_gw, as_of_gw, params, rules).drop("matches_window")
     attack = player_attack_rates(player_gw, as_of_gw, params).drop(
         "minutes_season", "minutes_recent"
     )

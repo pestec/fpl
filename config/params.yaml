@@ -21,9 +21,17 @@ player_attack:
 minutes:
   window_gws: 6
 
+# Saves/90, bonus/90, DC hits/90 (T2b): the chat model's season / last-6 blend, as player_attack.
+player_rates:
+  season_weight: 0.50
+  recent_weight: 0.50
+  recent_window_gws: 6
+
 # Availability (T2a). Next GW: chance_of_playing_next_round / 100 when FPL gives one, else the
 # status value below. Later GWs: linear recovery from the next-GW value to 1.0, reaching 1.0
-# `recovery_gws` GWs after the next one; statuses in `no_recovery` keep the next-GW value.
+# `recovery_gws[status]` GWs after the next one; statuses in `no_recovery` keep the next-GW value.
+# T2b (QA finding): recovery per status; `s` = 1 so a one-match ban is 0 next GW, then 1.0
+# (was 3 for every status, which spread a one-match ban over 3 GWs).
 availability:
   status_prob:             # used only when chance_of_playing_next_round is null
     a: 1.0                 # available
@@ -32,7 +40,7 @@ availability:
     s: 0.0                 # suspended
     u: 0.0                 # unavailable (left club / on loan)
     n: 0.0                 # not eligible (e.g. loanee v parent club)
-  recovery_gws: 3
+  recovery_gws: {a: 3, d: 3, i: 3, s: 1, n: 3}   # every status_prob status not in no_recovery
   no_recovery: [u]
 
 defensive_contribution:
