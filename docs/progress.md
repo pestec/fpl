@@ -17,6 +17,34 @@ Template:
 
 ---
 
+## 2026-12-03 — Phase 1 — GATE passed
+- Branch / commits: main at 2448ca2 (live run); recorded on main after 69dfac8.
+- Agent(s): ops-runner (live run), qa-reviewer (gate review: PASS). Evidence relayed to tech-lead by
+  the coordinator; tech-lead did not re-run it.
+- Gate check 1 (`make ingest && make build` end-to-end; offline replay test):
+  - `make ingest --mode full` exit 0, ~449 s. Bronze run `data/bronze/fpl/13/20261203T092424Z`,
+    `complete=true`, 898 fetches, all HTTP 200, `errors=[]`.
+  - Offline replay: `tests/test_e2e_phase1.py` passes (re-run by qa-reviewer).
+- Gate check 2 (validation): `teams` 20; 10 fixtures in every GW (38 GWs, 380 fixtures), no team twice
+  in a GW; 0 null player ids; `player_gw` unique per player per match.
+- Gate check 3 (rebuild twice is identical): `make build` ×2 exit 0; the two silver manifests are
+  identical ignoring `built_at` (row counts + sha256 per table). QA diffed them independently.
+- Row counts: teams 20, gameweeks 38, players 677, fixtures 380, prices_daily 1352 (675 on 12-02 +
+  677 on 12-03), player_gw 8588, team_gw 240, my_entry_gw 13, my_squad 15 (now_cost 989, sell 970,
+  bank 39, value 1029), top100_picks 1500.
+- QA extra checks: `my_squad` shape 2/5/5/3, ≤ 3 per club; all 15 sell prices = purchase +
+  floor(half the rise), no profit on falls; previous bronze run `20261202T184722Z` untouched (mtimes).
+- Tests: `make test` 262 passed, 1 skipped; `make lint` green.
+- Findings (non-blocking, carried into phase 2 task T0):
+  - (a) The atomic silver swap in `src/fpl_intel/transform/build.py` (~L200–212) replaces
+    `data/silver/` wholesale and so deletes the tracked `data/silver/.gitkeep` on every build. Needs a
+    fix and a test.
+  - (b) `docs/phases.md` says "10 fixtures per GW", but the owner-approved rule in
+    `docs/contracts/silver.md` (`fixtures` checks) allows blank/double GWs; align the wording and confirm
+    the validator does not hard-code 10.
+- Next step: phase 2 (owner-approved start, relayed 2026-12-03). First task T0 = team-id refactor +
+  the two findings above.
+
 ## 2026-12-03 — Design — v2 open questions decided
 - Branch / commits: docs-only commit on main (this entry).
 - Agent(s): owner (decisions), tech-lead (recorded them).
