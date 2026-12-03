@@ -89,7 +89,7 @@ def test_reference_yaml_matches_markdown(reference):
 def test_extract_is_small_and_has_the_model_tables():
     files = list(DEFAULT_SILVER.iterdir())
     total = sum(f.stat().st_size for f in files)
-    assert total < 2_000_000
+    assert total < 100_000
     names = {f.name for f in files}
     for t in ("teams", "team_gw", "fixtures", "players", "player_gw", "prices_daily", "gameweeks"):
         assert f"{t}.parquet" in names
