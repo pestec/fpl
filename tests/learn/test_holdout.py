@@ -132,6 +132,17 @@ def test_cut_silver_passes_the_guard(silver12) -> None:
     assert cut["prices_daily"]["snapshot_ts"].max() < GW12_DEADLINE
 
 
+def test_cut_players_drop_current_club(silver12) -> None:
+    """`players.team_id` is today's club, not the one at as_of; the projection takes the club from
+    the snapshot, so the cut drops it and the guard refuses it."""
+    assert "team_id" in silver12["players"].columns
+    cut = ho.cut_silver(silver12, 11)
+    assert "team_id" not in cut["players"].columns
+    cut["players"] = cut["players"].with_columns(pl.lit(1).alias("team_id"))
+    with pytest.raises(ho.LeakageError, match=r"players carries post-as-of columns \['team_id'\]"):
+        ho.check_cut(cut, 11)
+
+
 def test_guard_fires_on_uncut_silver(silver12) -> None:
     with pytest.raises(ho.LeakageError, match="player_gw has rows after GW11"):
         ho.check_cut(silver12, 11)
