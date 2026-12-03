@@ -77,6 +77,7 @@ import polars as pl
 
 from fpl_intel.models import player_points
 from fpl_intel.models.config import load_params, load_rules
+from fpl_intel.models.console import utf8_stdout
 from fpl_intel.models.reference_check import (
     DEFAULT_N_SIMS,
     apply_override,
@@ -509,6 +510,7 @@ def to_json(res: HoldoutResult) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    utf8_stdout()
     ap = argparse.ArgumentParser(
         prog="python -m fpl_intel.learn.holdout",
         description="Hold-out backtest of xpts vs actual points (read-only; writes nothing).",

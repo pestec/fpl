@@ -49,6 +49,7 @@ import yaml
 
 from fpl_intel.models import player_points
 from fpl_intel.models.config import load_params, load_rules
+from fpl_intel.models.console import utf8_stdout
 from fpl_intel.models.scoring import check_game_config, check_history, load_scoring
 from fpl_intel.paths import REPO_ROOT, load_team_config
 from fpl_intel.sim.montecarlo import PlayerSim, sim_config, simulate_players
@@ -526,6 +527,7 @@ def format_table(table: pl.DataFrame) -> str:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    utf8_stdout()
     ap = argparse.ArgumentParser(
         prog="python -m fpl_intel.models.reference_check",
         description="GW13 model vs reference table (report only; params are never written).",

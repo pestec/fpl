@@ -10,7 +10,9 @@ and Rogers miss (T6b report: input differences, not noise).
 from __future__ import annotations
 
 import copy
+import io
 import re
+import sys
 from pathlib import Path
 
 import polars as pl
@@ -218,6 +220,17 @@ def test_cli_prints_table_and_summary(capsys):
     assert "fixture rates: mean abs % error" in out
     assert "GATE: FAIL" in out  # 50 sims: below the gate's 6,000
     assert f"50 sims: the gate is defined at >= {GATE_MIN_SIMS}" in out
+
+
+def test_cli_survives_a_cp1252_console(monkeypatch):
+    """`make repro` on a cp1252 Windows console prints in UTF-8 instead of raising."""
+    raw = io.BytesIO()
+    console = io.TextIOWrapper(raw, encoding="cp1252", errors="strict")
+    monkeypatch.setattr(sys, "stdout", console)
+    assert main(["--sims", "50", "--seed", str(SEED)]) == 0
+    console.flush()
+    assert console.encoding == "utf-8"
+    assert "fixture rates: mean abs % error" in raw.getvalue().decode("utf-8")
 
 
 # --- the gate on synthetic tables --------------------------------------------------------------
