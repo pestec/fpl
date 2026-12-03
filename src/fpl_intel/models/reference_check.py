@@ -343,6 +343,7 @@ NOISE_Z = 2.0  # allowance in standard errors of the model-minus-reference diffe
 XI_TOL = 0.05  # team XI expected points (`xi_mean`), relative
 GATE_MIN_SIMS = DEFAULT_N_SIMS  # the gate is defined at the reference's 6,000 runs
 REF_ROUNDING_PP = 0.005  # reference haul/blank are whole percents: +/- 0.5 pp
+REF_MEAN_ROUNDING = 0.005  # reference means are printed to 2 decimals: +/- 0.005 pts
 
 
 @dataclass(frozen=True)
@@ -361,11 +362,15 @@ class GateVerdict:
 
 
 def player_cap(reference: float, mc_se: float) -> float:
-    """Per-player limit on |% error| of the mean: `PLAYER_TARGET` + `NOISE_Z` x sqrt(2) x se / ref.
+    """Per-player limit on |% error| of the mean:
+    `PLAYER_TARGET` + (`NOISE_Z` x sqrt(2) x se + `REF_MEAN_ROUNDING`) / |reference|.
 
-    sqrt(2): the reference is itself a 6,000-run simulation of a similar distribution, so the
-    difference carries the model's Monte Carlo variance twice."""
-    return PLAYER_TARGET + NOISE_Z * np.sqrt(2.0) * mc_se / abs(reference)
+    sqrt(2) x se is the standard error of (model - reference): the reference is itself a 6,000-run
+    simulation of the same kind of per-sim points distribution, so its own Monte Carlo variance
+    is taken equal to the model's and the two add. The rounding term is a hard bound (the
+    reference is printed to 0.01 pts), so it is added, not combined in quadrature."""
+    noise = NOISE_Z * np.sqrt(2.0) * mc_se + REF_MEAN_ROUNDING
+    return float(PLAYER_TARGET + noise / abs(reference))
 
 
 def gate_verdict(table: pl.DataFrame, *, n_sims: int = DEFAULT_N_SIMS) -> GateVerdict:
@@ -378,23 +383,28 @@ def gate_verdict(table: pl.DataFrame, *, n_sims: int = DEFAULT_N_SIMS) -> GateVe
     2. **Player means, on average**: mean |% error| over the 15 players <= 5 %
        (`PLAYER_MAPE_TOL`), the phases.md target read as the average over the reference's
        players.
-    3. **Player means, each**: |% error| <= `player_cap` = 5 % + 2 x sqrt(2) x se / reference,
-       with `se` the model mean's Monte Carlo standard error (the table's `mc_se`). This is
-       "within 5 % unless Monte Carlo noise can explain the excess". The cap follows only from
-       the 5 % target and the sampling noise; it is not fitted to any player's error.
-    4. **XI**: `xi_mean` within 5 % (`XI_TOL`) of the ~58 (57.7) reference. Noise is
-       negligible here (seed SD 0.18 pts = 0.3 %).
+    3. **Player means, each**: |% error| <= `player_cap` =
+       5 % + (2 x sqrt(2) x se + 0.005) / reference, with `se` the model mean's Monte Carlo
+       standard error (the table's `mc_se`), sqrt(2) x se the standard error of
+       (model - reference) when the reference's own 6,000-run noise is as large as ours, and
+       0.005 pts the reference's rounding. This reads "within 5 % unless sampling noise and
+       rounding can explain the excess": a player whose true error is exactly 5 % fails by noise
+       alone with probability ~2.3 % (one-sided z = 2). The cap follows only from the 5 % target,
+       the sampling noise and the rounding; it is not fitted to any player's error.
+    4. **XI**: `xi_mean` within 5 % (`XI_TOL`) of the ~58 (57.7) reference. No allowance: the
+       XI mean's seed SD is ~0.15 pts (0.3 %), negligible against 5 % (2.9 pts).
 
-    Haul / blank % are **not gated** (phases.md gates averages); they are compared in
-    percentage points, because a relative error near 0 % is meaningless (Raya haul 0 %, Egan 1 %).
-    A note is added for each one outside 2 x sqrt(2) x binomial se + 0.5 pp (reference rounding).
+    Haul / blank % are **not gated**: phases.md gates the averages, and the reference prints
+    them as whole percents, so a relative error near 0 % is meaningless (Raya haul 0 %, Egan
+    1 %). They are reported in percentage points, with a note counting the players outside
+    2 x sqrt(2) x binomial se + 0.5 pp (reference rounding), so a shape mismatch stays visible.
 
-    Noise measured (T6b, champion params v1, extract, 40 seeds x 6,000 sims): seed SD of a
-    player's mean 0.026-0.073 pts = 0.6-1.8 % of the reference (median 0.9 %); the analytic `se`
-    matches it. So the per-player cap is about 7.2-10 % (Egan, the lowest mean, is the widest).
-    Seed-to-seed the 15-player mean |% error| has SD 0.32 pp (range 3.63-5.07 %), and the max
-    |% error| ranges 9.3-13.8 %; the verdict is taken at the champion seed (`config/team.yaml`),
-    so it is deterministic.
+    Noise measured (T6b, champion params v1, extract, 6,000 sims, seeds 13 and 1-4): the
+    analytic `se` of a player's mean is 0.029-0.055 pts = 0.77-1.43 % of the reference, and the
+    5-seed SD of the mean agrees (0.016-0.098 pts; a 5-sample SD is itself ~35 % uncertain). So
+    the per-player cap is 7.3-9.2 % (Egan, the lowest mean, is the widest). Across the 5 seeds
+    the 15-player mean |% error| is 3.91-4.22 % and the XI mean 56.61-56.96. The verdict is
+    taken at the champion seed (`config/team.yaml`), so it is deterministic.
     """
     reasons: list[str] = []
     notes: list[str] = []
