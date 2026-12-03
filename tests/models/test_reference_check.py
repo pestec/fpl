@@ -1,8 +1,10 @@
 """GW13 reproduction harness (T5): offline on the checked-in extract, seeded.
 
 The extract `tests/fixtures/gw13/` is written by `tests/fixtures/make_gw13_extract.py` from live
-silver; on it the harness reproduces the live-silver table exactly (T5 report). The player-mean
-5 % check is `xfail(strict=False)` until the owner sets the tolerance (docs/tasks/phase-2.md).
+silver; on it the harness reproduces the live-silver table exactly (T5 report). The phase-2 gate
+is `reference_check.gate_verdict` (tolerance definition in its docstring, T6b): unit-tested here
+on synthetic tables, and asserted on the real 6,000-sim run as `xfail(strict=True)` while Barnes
+and Rogers miss (T6b report: input differences, not noise).
 """
 
 from __future__ import annotations
@@ -18,13 +20,16 @@ from fpl_intel.models.config import load_params, load_rules
 from fpl_intel.models.reference_check import (
     DEFAULT_REFERENCE,
     DEFAULT_SILVER,
+    GATE_MIN_SIMS,
     PLAYER_METRICS,
     TABLE_SCHEMA,
     XI_METRICS,
     apply_override,
+    gate_verdict,
     load_reference,
     main,
     parse_override,
+    player_cap,
     reference_check,
     summary_lines,
 )
@@ -174,9 +179,10 @@ def test_silver_mapping_and_directory_agree(fast_table):
 
 def test_bonus_override_is_in_memory_only():
     params_text = (REPO_ROOT / "config" / "params.yaml").read_text(encoding="utf-8")
-    base, _ = reference_check(DEFAULT_SILVER, seed=SEED, n_sims=FAST_SIMS)
-    no_bonus, _ = reference_check(
-        DEFAULT_SILVER, seed=SEED, n_sims=FAST_SIMS, params_override={"bonus.scale": 0}
+    # champion params have bonus.scale 0 (T6b); the what-if adds full bonus back in memory
+    no_bonus, _ = reference_check(DEFAULT_SILVER, seed=SEED, n_sims=FAST_SIMS)
+    base, _ = reference_check(
+        DEFAULT_SILVER, seed=SEED, n_sims=FAST_SIMS, params_override={"bonus.scale": 1.0}
     )
     assert (REPO_ROOT / "config" / "params.yaml").read_text(encoding="utf-8") == params_text
     means = pl.col("metric") == "mean"
@@ -210,12 +216,113 @@ def test_cli_prints_table_and_summary(capsys):
     assert "Haaland" in out and "xi_mean" in out
     assert "override {'bonus.scale': 0.25}" in out
     assert "fixture rates: mean abs % error" in out
+    assert "GATE: FAIL" in out  # 50 sims: below the gate's 6,000
+    assert f"50 sims: the gate is defined at >= {GATE_MIN_SIMS}" in out
 
 
-@pytest.mark.xfail(strict=False, reason="tolerance pending owner decision, docs/tasks/phase-2.md")
-def test_player_means_within_5_percent(fast_table):
-    err = fast_table.filter((pl.col("kind") == "player") & (pl.col("metric") == "mean"))
-    assert err["pct_error"].abs().max() <= TOL
+# --- the gate on synthetic tables --------------------------------------------------------------
+
+SE = 0.04  # a typical 6,000-sim standard error of a player's mean (T6b sweep: 0.029-0.055)
+
+
+def _rows(kind: str, metric: str, items: list[tuple[str, float, float, float | None]]) -> list:
+    return [
+        {
+            "item": item,
+            "kind": kind,
+            "metric": metric,
+            "model": model,
+            "reference": ref,
+            "diff": model - ref,
+            "pct_error": (model - ref) / ref if ref else None,
+            "mc_se": se,
+        }
+        for item, model, ref, se in items
+    ]
+
+
+def synthetic_table(
+    fixture_model: float = 1.52,
+    player_models: tuple[float, ...] = (4.1, 3.9, 4.0),
+    xi_model: float = 57.0,
+) -> pl.DataFrame:
+    """2 fixture sides (ref 1.50), 3 players (ref mean 4.0, haul 10 %, blank 50 %), the XI."""
+    rows = _rows("fixture", "goals_for_rate", [("AAA (H)", fixture_model, 1.50, None)])
+    rows += _rows("fixture", "goals_for_rate", [("BBB (A)", 1.00, 1.00, None)])
+    for i, m in enumerate(player_models):
+        name = f"P{i}"
+        rows += _rows("player", "mean", [(name, m, 4.0, SE)])
+        rows += _rows("player", "haul_pct", [(name, 0.10, 0.10, 0.004)])
+        rows += _rows("player", "blank_pct", [(name, 0.50, 0.50, 0.006)])
+    rows += _rows("xi", "xi_mean", [("XI", xi_model, 57.7, None)])
+    rows += _rows("xi", "xi_xpts", [("XI", 40.0, 57.7, None)])  # not gated
+    return pl.DataFrame(rows, schema=TABLE_SCHEMA)
+
+
+def test_gate_passes_within_every_tolerance():
+    verdict = gate_verdict(synthetic_table())
+    assert verdict.passed and verdict.reasons == ()
+    assert verdict.lines()[0] == "GATE: PASS"
+    assert len(verdict.notes) == 2  # haul / blank, never gating
+    assert all("0/3 outside" in n for n in verdict.notes)
+
+
+def test_gate_fails_on_one_fixture_side_beyond_5_percent():
+    ok = gate_verdict(synthetic_table(fixture_model=1.50 * 1.049))
+    assert ok.passed
+    verdict = gate_verdict(synthetic_table(fixture_model=1.50 * 1.051))
+    assert not verdict.passed
+    assert len(verdict.reasons) == 1 and verdict.reasons[0].startswith("fixture AAA (H): +5.10 %")
+
+
+def test_gate_fails_on_mean_abs_error_over_5_percent():
+    # each player inside its cap (5 % + (2 sqrt2 x 0.04 + 0.005) / 4 = 7.95 %), average 6 %
+    verdict = gate_verdict(synthetic_table(player_models=(4.24, 3.76, 4.24)))
+    assert not verdict.passed
+    assert verdict.reasons == ("player means: mean abs % error 6.00 % (limit 5 %)",)
+
+
+def test_gate_fails_on_one_player_beyond_noise_cap():
+    cap = player_cap(4.0, SE)
+    assert cap == pytest.approx(0.05 + (2 * 2**0.5 * SE + 0.005) / 4.0)
+    inside = gate_verdict(synthetic_table(player_models=(4.0 * (1 - cap + 1e-4), 4.0, 4.0)))
+    assert inside.passed  # beyond 5 % but explained by noise; average 2.6 %
+    verdict = gate_verdict(synthetic_table(player_models=(4.0 * (1 - cap - 1e-3), 4.0, 4.0)))
+    assert not verdict.passed
+    assert len(verdict.reasons) == 1 and verdict.reasons[0].startswith("P0 mean: 3.68 v 4.00")
+
+
+def test_gate_fails_on_xi_beyond_5_percent():
+    assert gate_verdict(synthetic_table(xi_model=57.7 * 0.951)).passed
+    verdict = gate_verdict(synthetic_table(xi_model=57.7 * 0.949))
+    assert not verdict.passed
+    assert len(verdict.reasons) == 1 and verdict.reasons[0].startswith("XI: 54.76 v 57.7")
+
+
+def test_gate_fails_below_6000_sims_and_on_missing_values():
+    verdict = gate_verdict(synthetic_table(), n_sims=GATE_MIN_SIMS - 1)
+    assert verdict.reasons == (f"{GATE_MIN_SIMS - 1} sims: the gate is defined at >= 6000",)
+    table = synthetic_table().with_columns(
+        pl.when(pl.col("item") == "P1").then(None).otherwise(pl.col("model")).alias("model")
+    )
+    reasons = gate_verdict(table).reasons
+    assert "P1 mean: no model value" in reasons and not gate_verdict(table).passed
+
+
+def test_haul_and_blank_are_notes_not_gates():
+    table = (
+        synthetic_table()
+        .with_columns(
+            pl.when(pl.col("metric") == "blank_pct")
+            .then(pl.col("model") + 0.20)
+            .otherwise(pl.col("model"))
+            .alias("model")
+        )
+        .with_columns((pl.col("model") - pl.col("reference")).alias("diff"))
+    )
+    verdict = gate_verdict(table)
+    assert verdict.passed
+    assert any(n.startswith("blank_pct") and "3/3 outside" in n for n in verdict.notes)
 
 
 # --- the reference run (6,000 sims) ------------------------------------------------------------
@@ -235,11 +342,25 @@ def test_reference_run_6000_sims(full_table):
     assert xi["model"].item() > 0
 
 
+MISSES = (
+    "Barnes mean -10.0 % (cap 7.6 %) and Rogers mean -10.0 % (cap 7.7 %) at seed 13 x 6,000 "
+    "sims, ~8 standard errors of (model - reference): input differences, not noise (T6b report)"
+)
+
+
 @pytest.mark.slow
-@pytest.mark.xfail(strict=False, reason="tolerance pending owner decision, docs/tasks/phase-2.md")
-def test_reference_run_player_means_within_5_percent(full_table):
-    err = full_table.filter((pl.col("kind") == "player") & (pl.col("metric") == "mean"))
-    assert err["pct_error"].abs().max() <= TOL
+@pytest.mark.xfail(strict=True, reason=MISSES)
+def test_reference_run_passes_the_gate(full_table):
+    assert gate_verdict(full_table).passed
+
+
+@pytest.mark.slow
+def test_reference_run_fails_only_on_barnes_and_rogers(full_table):
+    """Pins the current verdict: any new miss (or a fix) shows up here, not silently."""
+    reasons = gate_verdict(full_table).reasons
+    assert [r.split(" mean:")[0] for r in reasons] == ["Barnes", "Rogers"]
+    means = full_table.filter((pl.col("kind") == "player") & (pl.col("metric") == "mean"))
+    assert means["pct_error"].abs().mean() <= TOL  # the average check passes (4.01 %)
 
 
 def test_default_paths_exist():

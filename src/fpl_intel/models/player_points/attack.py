@@ -11,11 +11,11 @@ Definitions (matches = finished silver `player_gw` / `team_gw` rows with `gw <= 
 - ``club x* per match`` (club at the match, silver `team_gw.xg` / `xa`): mean per match over the
   season and the same recent window, blended with the same `player_attack` weights so both sides
   of the share cover the same matches. No match in the window -> season value.
-  Option (T6a, report-only challenger): ``player_attack.share_denominator`` read **with a
-  default in code** (`DEFAULT_SHARE_DENOMINATOR`; the key is not in `config/params.yaml` until a
-  backtested change adds it). ``player_attack`` (default, the T2a definition above) or
-  ``team_strength``: the same club means blended with the `team_strength` weights and window
-  (60/40, last 5), so the xG denominator equals `team_strength`'s blended xG-for per match.
+  ``player_attack.share_denominator`` (T6a option; champion since T6b, params version 1:
+  ``team_strength``): ``player_attack`` (the T2a definition above, also the in-code default
+  `DEFAULT_SHARE_DENOMINATOR` used when a params mapping lacks the key, e.g. synthetic test
+  params) or ``team_strength``: the same club means blended with the `team_strength` weights and
+  window (60/40, last 5), so the xG denominator equals `team_strength`'s blended xG-for per match.
 - ``x*_share = (x*_per90 * xmins / 90) / club x* per match`` for the player's club in that
   fixture (as-of current club for future fixtures). Not renormalised: what the club's players
   do not cover is the rest of the club.

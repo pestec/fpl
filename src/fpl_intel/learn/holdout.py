@@ -79,12 +79,14 @@ CI_LEVEL = 0.90
 CHAMPION = "champion"
 
 # name -> (existing-key params override, share denominator or None for the params value)
+# The champion is `config/params.yaml` as it stands (params version 1 since T6b: bonus.scale 0,
+# share_denominator team_strength); `v0` is the previous champion (version 0) for comparison.
 VARIANTS: dict[str, tuple[dict[str, Any], str | None]] = {
     "champion": ({}, None),
-    "bonus0": ({"bonus.scale": 0}, None),
+    "v0": ({"bonus.scale": 1.0}, "player_attack"),
+    "bonus1": ({"bonus.scale": 1.0}, None),
     "bonus025": ({"bonus.scale": 0.25}, None),
-    "denom_ts": ({}, "team_strength"),
-    "bonus0+denom_ts": ({"bonus.scale": 0}, "team_strength"),
+    "denom_pa": ({}, "player_attack"),
 }
 
 PLAYER_COLS = ("player_id", "code", "web_name", "first_name", "second_name", "team_id", "position")
@@ -102,8 +104,8 @@ class LeakageError(RuntimeError):
 
 
 def variant_params(params: Mapping[str, Any], variant: str) -> dict[str, Any]:
-    """In-memory params for `variant` (never written). The denominator key is set directly:
-    it is read with a default in code and only enters `config/params.yaml` in T6b."""
+    """In-memory params for `variant` (never written). The denominator key is set directly
+    (`player_attack.share_denominator`, in `config/params.yaml` since T6b)."""
     override, denominator = VARIANTS[variant]
     out = apply_override(params, override)
     if denominator is not None:
