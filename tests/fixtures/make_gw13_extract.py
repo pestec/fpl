@@ -2,7 +2,7 @@
 
     uv run python tests/fixtures/make_gw13_extract.py [--silver PATH] [--bronze PATH] [--out PATH]
 
-Reads live silver (default `C:/Users/Cosmin/Desktop/fpl/fpl/data/silver`) **read-only** and writes a
+Reads live silver (default `<repo>/data/silver`) **read-only** and writes a
 minimal silver extract as of GW12 to `tests/fixtures/gw13/` for `fpl_intel.models.reference_check`
 (T5, docs/tasks/phase-2.md; extract scope approved by the owner 2026-12-03). Nothing is written
 under the live data directory.
@@ -43,9 +43,10 @@ import polars as pl
 import yaml
 
 from fpl_intel.models.player_points.availability import availability_snapshot
+from fpl_intel.paths import REPO_ROOT
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_SILVER = Path("C:/Users/Cosmin/Desktop/fpl/fpl/data/silver")
+DEFAULT_SILVER = REPO_ROOT / "data" / "silver"
 DEFAULT_OUT = HERE / "gw13"
 REFERENCE = HERE / "reference" / "gw13.yaml"
 BOOTSTRAP_FILE = "bootstrap-static.json"

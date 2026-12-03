@@ -9,7 +9,9 @@ letting a projection with as_of 11 be scored against GW12's actual points.
 from __future__ import annotations
 
 import copy
+import io
 import json
+import sys
 from datetime import UTC, datetime
 
 import numpy as np
@@ -130,6 +132,17 @@ def test_cut_silver_passes_the_guard(silver12) -> None:
     ho.check_cut(cut, 11)
     assert cut["player_gw"]["gw"].max() == 11 and cut["team_gw"]["gw"].max() == 11
     assert cut["prices_daily"]["snapshot_ts"].max() < GW12_DEADLINE
+
+
+def test_cut_players_drop_current_club(silver12) -> None:
+    """`players.team_id` is today's club, not the one at as_of; the projection takes the club from
+    the snapshot, so the cut drops it and the guard refuses it."""
+    assert "team_id" in silver12["players"].columns
+    cut = ho.cut_silver(silver12, 11)
+    assert "team_id" not in cut["players"].columns
+    cut["players"] = cut["players"].with_columns(pl.lit(1).alias("team_id"))
+    with pytest.raises(ho.LeakageError, match=r"players carries post-as-of columns \['team_id'\]"):
+        ho.check_cut(cut, 11)
 
 
 def test_guard_fires_on_uncut_silver(silver12) -> None:
@@ -298,3 +311,17 @@ def test_cli_prints_and_writes_only_out(silver12, tmp_path, capsys, monkeypatch)
     )
     data = json.loads(out.read_text(encoding="utf-8"))
     assert {"overall", "per_gw", "bootstrap", "reference", "unprojected", "seconds"} <= set(data)
+
+
+def test_cli_survives_a_cp1252_console(silver12, monkeypatch) -> None:
+    """`make holdout` on a cp1252 Windows console: polars' box-drawing table characters are not in
+    cp1252 and used to raise UnicodeEncodeError; the CLI switches stdout to UTF-8."""
+    monkeypatch.setattr(ho, "load_silver_dir", lambda path: silver12)
+    raw = io.BytesIO()
+    console = io.TextIOWrapper(raw, encoding="cp1252", errors="strict")
+    monkeypatch.setattr(sys, "stdout", console)
+    rc = ho.main(["--silver", "x", "--from", "12", "--to", "12", "--boot", "50", "--sims", "0"])
+    console.flush()
+    assert rc == 0
+    assert console.encoding.lower().replace("-", "") == "utf8"
+    assert "Hold-out GW12-12" in raw.getvalue().decode("utf-8")

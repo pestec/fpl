@@ -17,7 +17,9 @@ Leakage guard (`cut_silver` + `check_cut`)
 ------------------------------------------
 - `player_gw` / `team_gw`: rows with ``gw <= as_of`` only (unscheduled ``gw`` null dropped);
 - `fixtures`: identity and schedule columns only (no scores, no finished flags);
-- `players`: identity and position only (silver `players` carries season-to-date totals);
+- `players`: identity and position only (silver `players` carries season-to-date totals, and its
+  current ``team_id``; the projection reads only ``player_id`` and ``position``, and takes each
+  player's club from the availability snapshot below);
 - `gameweeks`: ``gw`` and ``deadline_time`` only;
 - availability: silver `prices_daily` holds no snapshot taken before the GW6..12 deadlines (the
   first one is 2026-12-02), and the model's as-of rule would fall back to that later snapshot,
@@ -28,6 +30,19 @@ Leakage guard (`cut_silver` + `check_cut`)
   no injury information.
 `check_cut` raises `LeakageError` on any input that breaks these rules; `holdout` calls it
 before each projection.
+
+Residual leaks and biases (not removed by the cut)
+--------------------------------------------------
+- The fixture schedule (``gw``, ``kickoff_time``, ``team_h`` / ``team_a``) and silver `players`
+  are the **current** ones, not as at the target deadline: a fixture postponed or moved into a
+  double GW after that deadline is projected where it was finally played, and `players` (identity
+  and position) is today's list. Silver keeps no history of either, so the cut cannot undo it.
+  ``team_id`` is not read from `players` (the club is the one of the last `player_gw` row).
+- Both evaluation subsets condition on the outcome (actual minutes > 0, or >= 60). A player who
+  was projected to play and then did not is dropped, while the points of those who did play
+  include the appearance points the projection discounts by p(play) < 1. Bias is therefore partly
+  negative and the calibration slope partly below 1 **by construction**; compare variants on the
+  paired differences, which share this selection, rather than read either in absolute terms.
 
 Metrics (per variant, overall and per GW)
 -----------------------------------------
@@ -62,6 +77,7 @@ import polars as pl
 
 from fpl_intel.models import player_points
 from fpl_intel.models.config import load_params, load_rules
+from fpl_intel.models.console import utf8_stdout
 from fpl_intel.models.reference_check import (
     DEFAULT_N_SIMS,
     apply_override,
@@ -89,7 +105,7 @@ VARIANTS: dict[str, tuple[dict[str, Any], str | None]] = {
     "denom_pa": ({}, "player_attack"),
 }
 
-PLAYER_COLS = ("player_id", "code", "web_name", "first_name", "second_name", "team_id", "position")
+PLAYER_COLS = ("player_id", "code", "web_name", "first_name", "second_name", "position")
 FIXTURE_COLS = ("fixture_id", "code", "gw", "kickoff_time", "team_h", "team_a")
 GAMEWEEK_COLS = ("gw", "deadline_time")
 SNAPSHOT_GAP = timedelta(seconds=1)
@@ -494,6 +510,7 @@ def to_json(res: HoldoutResult) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    utf8_stdout()
     ap = argparse.ArgumentParser(
         prog="python -m fpl_intel.learn.holdout",
         description="Hold-out backtest of xpts vs actual points (read-only; writes nothing).",

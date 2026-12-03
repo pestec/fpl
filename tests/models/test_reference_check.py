@@ -10,7 +10,9 @@ and Rogers miss (T6b report: input differences, not noise).
 from __future__ import annotations
 
 import copy
+import io
 import re
+import sys
 from pathlib import Path
 
 import polars as pl
@@ -89,7 +91,7 @@ def test_reference_yaml_matches_markdown(reference):
 def test_extract_is_small_and_has_the_model_tables():
     files = list(DEFAULT_SILVER.iterdir())
     total = sum(f.stat().st_size for f in files)
-    assert total < 2_000_000
+    assert total < 100_000
     names = {f.name for f in files}
     for t in ("teams", "team_gw", "fixtures", "players", "player_gw", "prices_daily", "gameweeks"):
         assert f"{t}.parquet" in names
@@ -220,6 +222,17 @@ def test_cli_prints_table_and_summary(capsys):
     assert f"50 sims: the gate is defined at >= {GATE_MIN_SIMS}" in out
 
 
+def test_cli_survives_a_cp1252_console(monkeypatch):
+    """`make repro` on a cp1252 Windows console prints in UTF-8 instead of raising."""
+    raw = io.BytesIO()
+    console = io.TextIOWrapper(raw, encoding="cp1252", errors="strict")
+    monkeypatch.setattr(sys, "stdout", console)
+    assert main(["--sims", "50", "--seed", str(SEED)]) == 0
+    console.flush()
+    assert console.encoding == "utf-8"
+    assert "fixture rates: mean abs % error" in raw.getvalue().decode("utf-8")
+
+
 # --- the gate on synthetic tables --------------------------------------------------------------
 
 SE = 0.04  # a typical 6,000-sim standard error of a player's mean (T6b sweep: 0.029-0.055)
@@ -344,7 +357,8 @@ def test_reference_run_6000_sims(full_table):
 
 MISSES = (
     "Barnes mean -10.0 % (cap 7.6 %) and Rogers mean -10.0 % (cap 7.7 %) at seed 13 x 6,000 "
-    "sims, ~8 standard errors of (model - reference): input differences, not noise (T6b report)"
+    "sims: the gap is >= 5 standard errors of (model - reference) and about 4 beyond the 5 % "
+    "target (cap allows 2): input differences, not noise (T6b report; T6c recheck)"
 )
 
 
