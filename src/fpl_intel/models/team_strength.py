@@ -57,7 +57,7 @@ import polars as pl
 
 from fpl_intel.models.config import section
 
-MODEL_VERSION = "0.1.0"
+MODEL_VERSION = "0.1.1"  # 0.1.1: league_avg_goals column (contract §3 v0.2), same numbers
 
 SilverSource = Mapping[str, pl.DataFrame] | Callable[[str], pl.DataFrame]
 
@@ -70,6 +70,7 @@ STRENGTH_COLS: dict[str, pl.DataType] = {
     "xg_against_recent": pl.Float64,
     "attack_index": pl.Float64,
     "defence_index": pl.Float64,
+    "league_avg_goals": pl.Float64,
     "matches_season": pl.Int32,
     "matches_recent": pl.Int32,
     "model_version": pl.Utf8,
@@ -132,6 +133,9 @@ def team_strength(
 ) -> pl.DataFrame:
     """Attack/defence index per club from silver `team_gw` matches with `gw <= as_of_gw`.
 
+    Also carries `league_avg_goals` (mean over clubs of the blended xG-for per match, the same on
+    every row), which `fixture_rates` reads.
+
     `silver` is a mapping of silver table name -> frame or a loader `name -> frame`; it needs
     `teams` (the club list) and `team_gw`. Returns contract §3 columns sorted by `club_id`.
     Raises `ValueError` if a club has no match up to `as_of_gw`.
@@ -172,19 +176,25 @@ def team_strength(
     out = out.with_columns(
         (blend_for / blend_for.mean()).alias("attack_index"),
         (blend_against / blend_against.mean()).alias("defence_index"),
+        blend_for.mean().alias("league_avg_goals"),
         pl.lit(as_of_gw, dtype=pl.Int32).alias("as_of_gw"),
         pl.lit(MODEL_VERSION, dtype=pl.Utf8).alias("model_version"),
     )
     return out.select([pl.col(c).cast(t) for c, t in STRENGTH_COLS.items()]).sort(STRENGTH_PK)
 
 
-def league_avg_goals(strength: pl.DataFrame, params: Mapping[str, Any] | None = None) -> float:
-    """League average goals per team-match: mean over clubs of the blended xG-for per match."""
-    return _league_avg(strength, strength_params(params))
+def league_avg_goals(strength: pl.DataFrame) -> float:
+    """League average goals per team-match from a `team_strength` frame.
 
-
-def _league_avg(strength: pl.DataFrame, p: Mapping[str, Any]) -> float:
-    return float(strength.select(_blend(p, "xg_for_season", "xg_for_recent").mean()).item())
+    = mean over clubs of the blended xG-for per match (the `league_avg_goals` column, which is
+    the same on every row; contract §3 v0.2). Raises if the column is missing or not constant.
+    """
+    if "league_avg_goals" not in strength.columns:
+        raise KeyError("strength frame has no 'league_avg_goals' column (team_strength >= 0.1.1)")
+    values = strength["league_avg_goals"].unique().to_list()
+    if len(values) != 1 or values[0] is None:
+        raise ValueError(f"league_avg_goals must be one non-null value per frame, got {values}")
+    return float(values[0])
 
 
 def cs_prob(goals_against_rate: pl.Expr) -> pl.Expr:
@@ -214,7 +224,7 @@ def fixture_rates(
     if gw_from <= as_of[0]:
         raise ValueError(f"gw_from {gw_from} must be after the strength as_of_gw {as_of[0]}")
 
-    avg = _league_avg(strength, p)
+    avg = league_avg_goals(strength)
     idx = strength.select("club_id", "attack_index", "defence_index")
     fx = (
         fixtures.filter(

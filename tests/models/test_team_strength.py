@@ -92,9 +92,28 @@ def test_season_recent_blend_uses_params() -> None:
     assert by_club(out, "xg_against_season") == pytest.approx({1: 1.0, 2: 2.0})
     assert by_club(out, "attack_index") == pytest.approx({1: 1.75 / 1.375, 2: 1.0 / 1.375})
     assert by_club(out, "defence_index") == pytest.approx({1: 1.0 / 1.375, 2: 1.75 / 1.375})
-    assert ts.league_avg_goals(out, params()) == pytest.approx(1.375)
+    assert ts.league_avg_goals(out) == pytest.approx(1.375)
     assert by_club(out, "matches_recent") == {1: 1, 2: 1}
     assert by_club(out, "matches_season") == {1: 2, 2: 2}
+
+
+def test_league_avg_goals_column_is_mean_blended_xg_for() -> None:
+    # ONE_GW: blended xG-for per club 2.0, 1.0, 1.5, 1.5 -> mean 1.5 on every row.
+    out = ts.team_strength(silver(ONE_GW), as_of_gw=1, params=params())
+    assert out["league_avg_goals"].to_list() == pytest.approx([1.5] * 4)
+    assert ts.league_avg_goals(out) == pytest.approx(1.5)
+    # avg * attack_index reproduces each club's blended xG-for
+    blended = out["league_avg_goals"] * out["attack_index"]
+    assert blended.to_list() == pytest.approx([2.0, 1.0, 1.5, 1.5])
+
+
+def test_league_avg_goals_rejects_missing_or_mixed_column() -> None:
+    out = ts.team_strength(silver(ONE_GW), as_of_gw=1, params=params())
+    with pytest.raises(KeyError, match="league_avg_goals"):
+        ts.league_avg_goals(out.drop("league_avg_goals"))
+    mixed = out.with_columns(league_avg_goals=pl.Series([1.0, 2.0, 1.0, 1.0]))
+    with pytest.raises(ValueError, match="one non-null value"):
+        ts.league_avg_goals(mixed)
 
 
 def test_as_of_gw_cutoff_excludes_later_matches() -> None:
@@ -201,9 +220,22 @@ def test_home_away_factor_from_config_params() -> None:
     strength = ts.team_strength(silver(ONE_GW), as_of_gw=1, params=cfg)
     out = ts.fixture_rates(strength, fixtures([(11, 2, 3, 4)]), 2, 2, params=cfg)
     gfr = by_club(out, "goals_for_rate")
-    avg = ts.league_avg_goals(strength, cfg)
+    avg = ts.league_avg_goals(strength)
     assert gfr[3] == pytest.approx(avg * hf)
     assert gfr[4] == pytest.approx(avg * af)
+
+
+def test_rates_read_league_avg_goals_from_the_strength_frame() -> None:
+    # Doubling the stored league average doubles every rate: fixture_rates uses the column.
+    s = strength_one_gw()
+    fx = fixtures([(10, 2, 1, 2), (11, 2, 3, 4)])
+    base = ts.fixture_rates(s, fx, 2, 2, params=params())
+    doubled = ts.fixture_rates(
+        s.with_columns(league_avg_goals=pl.col("league_avg_goals") * 2), fx, 2, 2, params=params()
+    )
+    assert doubled["goals_for_rate"].to_list() == pytest.approx(
+        (base["goals_for_rate"] * 2).to_list()
+    )
 
 
 def test_goals_against_is_opponent_goals_for() -> None:
