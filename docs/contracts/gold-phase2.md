@@ -1,7 +1,7 @@
 # Contract — Gold, phase 2 (team strength, projections, simulation)
 
 Owner: tech-lead · quant-researcher (modelling sign-off) · backend-engineer (`gold.runs`, writer)
-Status: **v0.2 (2026-12-03)** — quant-researcher signed off v0.1 with changes (T1 report); this
+Status: **v0.2.1 (2026-12-03)** — quant-researcher signed off v0.1 with changes (T1 report); this
 version folds those in plus T3's resolved ambiguities. See §11.
 Sources: `docs/design/migration-plan.md` §7.0–§7.2, `docs/design/multi-team-plan.md` §7, `docs/PLAN.md`
 ("What the current model uses"), `docs/phases.md` Phase 2, `docs/reference/gw13.md`.
@@ -23,7 +23,8 @@ Sources: `docs/design/migration-plan.md` §7.0–§7.2, `docs/design/multi-team-
   (one per team) that points at its projection run.
 - **Storage (owner Q-N6):** `data/gold/{table}/run_id={run_id}/part.parquet`; staged under
   `data/gold/_tmp/{run_id}/` and moved on finish; a complete partition is never rewritten. DuckDB views
-  `gold.{table}` over all partitions (hive on `run_id`), created for tables that have partitions; a
+  `gold.{table}` over partitions of **complete runs only** (hive on `run_id`); the `gold.runs` view
+  lists every run in every status (audit log). Views exist for tables that have partitions; a
   locked DuckDB file logs a warning (Parquet is the source of truth; `refresh_views()` later).
 - **As-of (no look-ahead):** every model function takes `as_of_gw` and uses only silver match rows
   with `gw <= as_of_gw`. Availability (`status`, `chance_of_playing_next_round`) and prices come from
@@ -72,9 +73,15 @@ Sources: `docs/design/migration-plan.md` §7.0–§7.2, `docs/design/multi-team-
 | logged_at | Datetime UTC nullable | phase 4 |
 
 Writer API (T3, `src/fpl_intel/transform/gold/`): `start_run(...) -> RunContext` (context manager),
-`RunContext.write(table, df)`, `finish()`, `fail()`; `read_gold(table, run_id=None)` = latest
-complete run. Steps registered in `transform/gold/registry.py`: `fpl_intel.models.pipeline:project(run)`,
-`fpl_intel.sim.pipeline:sim(run)`; a module may expose `MODEL_VERSIONS`.
+`RunContext.write(table, df)`, `set_availability(snapshot, note=None)`, `finish()`, `fail()`;
+`read_gold(table, run_id=None, team_id=None, kind=None)` = latest complete run matching the filters;
+`sim_squad` needs `run_id` or `team_id`, `sim_hist` needs `run_id`, `team_id` or `kind`; a given
+`run_id` must be complete (except table `runs`). A decision run requires `projection_run_id` of a
+complete projection run with the same `target_gw`. Run ids are claimed with an exclusive `mkdir`.
+**Single process:** gold runs are not safe to run concurrently in two processes (`start_run` sweeps
+`_tmp` dirs not owned by this process); age-based sweep is a later follow-up. Steps registered in `transform/gold/registry.py`: `fpl_intel.models.pipeline:project(run)`,
+`fpl_intel.sim.pipeline:sim_players(run)` (projection run), `fpl_intel.sim.pipeline:sim_squad(run)`
+(decision run); a module may expose `MODEL_VERSIONS`.
 **Make targets (v0.2):** `make project [GW=N]` = a projection run without sims (`n_sims = 0`).
 `make sim [GW=N] [TEAM=a,b]` = a projection run **with** player sims (n_sims from config) followed by
 one decision run per team (default team if none) linked to it. `--gw N` = target GW (as-of N−1);
@@ -134,7 +141,7 @@ every player with a projection row and `p_available > 0`. `mean Float64`; `p10, 
 ## 7. `gold.sim_hist` — PK `(run_id, subject_type, subject_id, basis, gw_from, gw_to, bin)` — T4
 `subject_type` `player` (projection run) or `squad` (decision run); `subject_id Utf8` (player id or
 `{team_id}:{plan_id}`); `basis` `player`, `captain` (= 2 × player points), `xi`; `bin Int32`, half-open
-`[bin, bin+1)`, `lo = bin`, `hi = bin + 1`, negative bins allowed; `count Int32`, summing to `n_sims`
+`[bin, bin+1)`, `lo = bin`, `hi = bin + 1` (T4 adds the `lo == bin`, `hi == bin + 1` and count-sum checks), negative bins allowed; `count Int32`, summing to `n_sims`
 per (subject, basis, gw_from, gw_to).
 
 ## 8. `gold.sim_squad` — PK `(run_id, team_id, plan_id, gw_from, gw_to)` — producer: T4 (decision run)
@@ -169,6 +176,11 @@ task needs is added with the chat-model value and reported. Values never change 
 (T1: GW13 mean error 1.0 % vs 2.1 %). Not adopted; needs a backtest.
 
 ## 11. Changelog
+- **v0.2.1 (2026-12-03)** — T3b (QA PASS): views over complete runs only, `gold.runs` view unfiltered;
+  `read_gold` team/kind filters and rules; `set_availability`; registry steps `project`,
+  `sim_players`, `sim_squad`; decision-run link rules; exclusive run claim; single-process rule;
+  a failed decision run does not stop other teams (exit 1); stale `running` rows are not auto-failed;
+  availability is not in `inputs_hash` (derived from hashed silver, recorded in `gold.runs`).
 - **v0.2 (2026-12-03)** — quant-researcher sign-off with changes (T1) and T3 resolutions: projection vs
   decision run split for sims; `make sim` creates both; as-of availability from `prices_daily` +
   `availability_snapshot`/`availability_note`; `league_avg_goals` in `team_strength`; window and

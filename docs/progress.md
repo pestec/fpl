@@ -17,6 +17,20 @@ Template:
 
 ---
 
+## 2026-12-03 — Phase 2 — T3b merged (gold v0.2 follow-ups)
+- Branch / commits: `worktree-agent-ae9afc098c3c88964` (c72f7a2) → merged to main as 2091f92.
+- Agent(s): backend-engineer (build), qa-reviewer (PASS).
+- What changed: gold schemas to v0.2 + quantile/bin/gw checks; `make project` (projection run, no sims)
+  and `make sim` (projection run with sims → decision run per team); `read_gold(team_id, kind)`;
+  complete-only DuckDB views; projection-link checks; `_tmp` sweep; exclusive run claim; one params
+  loader; silver `team_gw` warning for team-matches with < 11 players.
+- Evidence: `make test` 402 passed, 1 skipped on main after merge; `make lint` green.
+- Contract: gold v0.2.1.
+- Open (non-blocking): `_tmp` sweep is process-local (two concurrent runs could delete each other's
+  staging; documented single-process rule, age-based sweep later); `sim_hist` `lo == bin` /
+  `hi == bin + 1` / count-sum checks go to T4; the `team_gw` warning fires on the recorded 50-player
+  fixtures (expected).
+
 ## 2026-12-03 — Phase 2 — T3 and T1 merged; gold contract v0.2
 - Branch / commits: T3 `worktree-agent-aa13cca5366a7ab3b` (73b8d33) → c6f5250; T1
   `worktree-agent-a82dc7b8d4aaa8b71` (e091f07) → 4176c96. Contract v0.2 1e7f6fd.
