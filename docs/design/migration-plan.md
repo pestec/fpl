@@ -6,8 +6,9 @@ merged as 6688f9b).
 **Status: planning document only. Nothing here is built, delegated or scheduled.** The v2 build stays
 gated: `docs/PLAN.md` and `docs/phases.md` put it in phase 5 (after GW19), and it starts only when the
 owner says so. Every gold table below is **proposed** and needs quant-researcher and backend-engineer
-sign-off before it goes into a contract. When phase 5 (or an owner-approved early slice, §8.3) starts,
-the tech lead turns this plan into `docs/contracts/api.md`, the gold contracts and a `docs/tasks/` file.
+sign-off before it goes into a contract. When phase 5 starts, the tech lead turns this plan into
+`docs/contracts/api.md`, the gold contracts and a `docs/tasks/` file. The owner decided all open
+questions on 2026-12-03 (§15); there is no early slice (Q12, Q-N1).
 
 Target stack (owner's choice): Next.js App Router + Tailwind CSS + shadcn/ui + Motion (motion.dev),
 reading from a small read-only FastAPI layer over the DuckDB/Parquet data.
@@ -30,7 +31,7 @@ reading from a small read-only FastAPI layer over the DuckDB/Parquet data.
 12. Coexistence with the Streamlit v1 app
 13. Guardrails
 14. Build outline for phase 5 (indicative, not a task file)
-15. Open questions for the owner
+15. Owner decisions on the open questions (2026-12-03)
 
 ---
 
@@ -65,7 +66,7 @@ Decisions (proposed; the build tasks confirm them):
   `data/silver/` disagree (T2b follow-up). No connection or file handle outlives a request.
 - **One origin for the browser.** Next.js rewrites `/api/*` to the FastAPI process, so the browser
   never talks to a second origin and CORS stays closed (FastAPI allows no cross-origin requests).
-- **Both processes bind to 127.0.0.1 only** (§13, Q-N7).
+- **Both processes bind to 127.0.0.1 only** (§13; decided by the owner, Q-N7).
 - **Cache by manifest.** Responses may be memoised in-process keyed on `(silver built_at, run_id,
   params)`; a new build or run invalidates them. No cache on disk.
 - **Polling for new runs.** The UI polls `GET /api/v1/header` every 60 s and on window focus; a changed
@@ -153,7 +154,7 @@ Response:
 ```
 
 Reason codes (the UI maps each code to a fixed sentence; it never compares timestamps itself):
-| Code | Rule (proposed, spec Q7) |
+| Code | Rule (agreed by the owner, spec Q7) |
 |---|---|
 | `silver_too_old` | now − `silver_built_at` > 24 h |
 | `newer_bootstrap_than_silver` | `latest_bronze_run_ts` > `silver_bootstrap_run_ts` (a snapshot was ingested but not built) |
@@ -161,9 +162,8 @@ Reason codes (the UI maps each code to a fixed sentence; it never compares times
 | `near_deadline_newer_snapshot` | under 6 h to the deadline and any of the two snapshot rules above holds (the stricter rule from spec §4) |
 | `silver_missing` | no `_manifest.json` (this is the Empty state, not Stale) |
 
-The thresholds (24 h, 6 h) are read from config, not hard-coded. Proposed home: a new `app:` section in
-`config/team.yaml` (`stale_after_hours: 24`, `strict_window_hours: 6`); the owner's answer to Q7 sets
-them. "Offline" (UI cannot reach the API) is decided by the UI from the failed request, not by the API.
+The thresholds (24 h, 6 h; agreed by the owner, Q7) are read from config, not hard-coded. Proposed
+home: a new `app:` section in `config/team.yaml` (`stale_after_hours: 24`, `strict_window_hours: 6`). "Offline" (UI cannot reach the API) is decided by the UI from the failed request, not by the API.
 
 ### 3.4 Availability (per block)
 | status | Meaning | UI state (spec §4) |
@@ -250,16 +250,16 @@ Blocks are separate calls so a failing card fails alone (spec §5.1 states).
 | Path | Params | Response fields | Sources | Phase |
 |---|---|---|---|---|
 | `GET /squad` | `gw` | §4 | silver | now |
-| `GET /plan/summary` | `gw`, `run`, `path` (default 1) | recommended counts (transfers, hits, FT used), captain id, chip call; plan and hold `{mean, p10, p50, p90}` for the XI; `delta_vs_hold_mean`; `beats_hold_pct`; `worse_than_hold_pct`; `is_hold_best`; `ft_next_gw_if_hold` | `gold.sim_squad`, `gold.transfer_paths`, `gold.lineup`, `gold.chips`, `gold.ft_state` | hold distribution 2; plan, paths, chips, FT 3 |
+| `GET /plan/summary` | `gw`, `run`, `path` (default 1) | recommended counts (transfers, hits, FT used), captain id, chip call; plan and hold `{mean, p10, p50, p90}` for the XI; `delta_vs_hold_mean`; `beats_hold_pct`; `worse_than_hold_pct`; `captain_blank_pct` (team risk = P10 + worse-than-hold + captain blank %, Q1); `is_hold_best`; `ft_next_gw_if_hold` | `gold.sim_squad`, `gold.transfer_paths`, `gold.lineup`, `gold.chips`, `gold.ft_state`, `gold.captain_options` | hold distribution 2; plan, paths, chips, FT 3 |
 | `GET /lineup` | `gw`, `run`, `plan_id` (default `path-1`; `hold` allowed) | 15 rows: player_id, slot (1–11 XI, 12–15 bench order), is_captain, is_vice, formation; per player `{mean, p10, p90, haul_pct, blank_pct}` for the GW; IN/OUT markers vs current squad | `gold.lineup`, `gold.sim_player`, `silver.my_squad` | 3 (lineup), 2 (player numbers) |
 | `GET /transfer-paths` | `gw`, `run`, `filter` (default `default`), `limit` (≤ 5) | per path: `path_rank`, `plan_id`, moves per GW (out, in, sell price, buy price, free/hit), `n_hits`, `hit_cost`, `horizon_mean/p10/p90`, `delta_vs_hold_gw`, `delta_vs_hold_horizon`, `beats_hold_pct` | `gold.transfer_paths`, `gold.transfer_moves`, `gold.sim_squad` | 3 |
 | `GET /captain-options` | `gw`, `run`, `scope=xi`, `limit=3` | compact rows (see §5.3) | `gold.captain_options` | 3 |
 | `GET /chips` | `gw`, `run` | per chip: status (`available`, `used`, `expired`), used_gw, expires_after_gw, call for target GW (`play`/`save`), gain by GW `{gw, mean, p10, p90, is_recommended_gw}` | `gold.chips`; used chips also from `silver.my_entry_gw.chip`; expiry from `config/rules.yaml` | used + expiry now; gains, call, remaining 3 |
 | `GET /drivers` | `run`, `subject_type` (`transfer`, `captain`, `xi`, `chip`, `player`), `subject_id` | ranked drivers: `driver_key`, `direction`, `contribution_pts`, `value`, `value_unit`, `context` | `gold.drivers` | 3 |
-| `GET /flags` | `gw`, `run` | per squad player: status, chance, news, news_added, yellow_cards (now); ban risk (`cards_to_ban`, `ban_window_open`, `ban_prob_next`), price forecast (`direction`, `prob`), top-100 owned/captain % and overall ownership | `silver.players`; `gold.card_risk`, `gold.price_forecast`, `gold.ownership` | now / 3 |
+| `GET /flags` | `gw`, `run` | per squad player: status, chance, news, news_added, yellow_cards (now); ban risk (`cards_to_ban`, `ban_window_open`, `ban_prob_next`), price forecast (`direction`, `prob`); overall ownership (primary, Q6), then top-100 owned/captain % with the GW they come from (secondary; lags one week) | `silver.players`; `gold.card_risk`, `gold.price_forecast`, `gold.ownership` | now / 3 |
 | `GET /ft-state` | `gw`, `run`, `plan_id` | `ft_available_now`, per GW `{ft_before, ft_used, hits, ft_after}`, `max_banked` | `gold.ft_state`; max from rules | 3 |
-| `GET /plan/text` | `gw`, `run`, `path` | plain-text plan for "Copy plan as text", rendered by the same template code as the weekly report so the two never disagree | phase 3 report templates over gold | 3 (Q10) |
-| `GET /logged` | `gw` | post-deadline view: logged prediction rows for the GW, `logged_at`, the picks actually made (`silver.my_squad` once picks for that GW are ingested), actual points (`silver.player_gw.total_points`), `graded` flag | `gold.predictions`, `silver.my_squad`, `silver.player_gw`, `gold.scorecard` | 4 (live points: Q9) |
+| `GET /plan/text` | `gw`, `run`, `path` | plain-text plan for "Copy plan as text", rendered by the same template code as the weekly report so the two never disagree | phase 3 report templates over gold | 3 (Q10: the only action, confirmed) |
+| `GET /logged` | `gw` | post-deadline view: logged prediction rows for the GW, `logged_at`, the picks actually made (`silver.my_squad` once picks for that GW are ingested), live points during the GW per player (`live_minutes`, `live_total_points`, `live_bonus`, `live_bronze_run_ts`; Q9) and for the XI, actual points (`silver.player_gw.total_points`), `graded` flag | `gold.predictions`, `silver.my_squad`, `silver.event_live` (§7.6), `silver.player_gw`, `gold.scorecard` | 4; live fields need `silver.event_live` (Q9) |
 
 ### 5.2 Transfer sandbox (`/sandbox`)
 
@@ -284,7 +284,7 @@ as a helper (`budget_for_slot`) and call it from the API**, so the API still com
 
 | Path | Params | Response fields | Sources | Phase |
 |---|---|---|---|---|
-| `GET /captain-options` | `gw`, `run`, `scope` (`xi`, `squad`, `targets`), `position` | rows: player_id, fixture(s) with H/A and FDR, status; captain-points `{mean, p10, p50, p90, haul_pct, blank_pct}`; `rank_safe`, `rank_balanced`, `rank_bold` (ties share a rank); `recommended_for` (list of appetites); top-100 owned/captain %; overall ownership; set-piece orders; thresholds `{haul_min, blank_max, basis}` | `gold.captain_options`, `gold.ownership`, `silver.players`, `silver.fixtures`, `gold.runs` | silver rows now; numbers and ranks 3 (sims 2) |
+| `GET /captain-options` | `gw`, `run`, `scope` (`xi`, `squad`, `targets`), `position` | rows: player_id, fixture(s) with H/A and FDR, status; captain-points `{mean, p10, p50, p90, haul_pct, blank_pct}`; `rank_safe`, `rank_balanced`, `rank_bold` (ties share a rank); `recommended_for` (list of appetites); overall ownership (primary, Q6); top-100 owned/captain % with its GW (secondary); set-piece orders; thresholds `{haul_min, blank_max, basis}` (`basis = "player"`: haul/blank on the player's own score, Q2) | `gold.captain_options`, `gold.ownership`, `silver.players`, `silver.fixtures`, `gold.runs` | silver rows now; numbers and ranks 3 (sims 2) |
 | `GET /captain-options/{player_id}` | `gw`, `run` | detail: captain-points histogram, drivers, `vice_suggestion` (player_id + numbers), `tc_value {mean, p10, p90}`, `tc_available` | `gold.sim_hist` (`basis=captain`), `gold.drivers`, `gold.lineup.is_vice`, `gold.chips` | 3 |
 | `GET /meta` | none | default appetite (`risk_appetite`) | `config/team.yaml` | now |
 
@@ -315,11 +315,11 @@ The page calls one endpoint per column so a failing player fails only in its col
 | `GET /fixtures/squad-grid` | `from_gw`, `n`, `run` | rows = 15 squad players (by position); cells per GW: list of fixtures `{opponent, is_home, fdr}` (0 = blank, 2 = double); phase 2 adds `{mean, p10, p90}` per player-GW; phase 3 adds `ban_risk` marker | `silver.my_squad`, `fixtures`, `teams`; `gold.sim_player`; `gold.card_risk` | now / 2 / 3 |
 | `GET /chips` | `gw`, `run` | §5.1, gains for every GW in the horizon | `gold.chips`, `silver.my_entry_gw` | now (used, expiry) / 3 |
 | `GET /ft-state` | `gw`, `run`, `plan_id` | §5.1 | `gold.ft_state` | 3 |
-| `GET /transfer-paths` | `gw`, `run`, `filter` (`default`, `no_hits`, `max_moves_1`, `max_moves_2`; the set the planner precomputes, see Q-N8), `limit=5` | §5.1 | `gold.transfer_paths`, `gold.transfer_moves` | 3 |
+| `GET /transfer-paths` | `gw`, `run`, `filter` (`default`, `no_hits`, `max_moves_1`, `max_moves_2`; the fixed set the planner precomputes, Q-N8), `limit=5` | §5.1 | `gold.transfer_paths`, `gold.transfer_moves` | 3 |
 
 The "Allow hits / Max moves" filters select a **precomputed** `filter_key`; the API never re-runs the
-planner. If the owner wants free-form filters, that becomes a second computing endpoint and needs its
-own decision (Q-N8).
+planner. The owner chose a fixed set of precomputed filter variants (Q-N8), so there is no second
+computing endpoint.
 
 ### 5.6 Model trust (`/trust`)
 
@@ -354,13 +354,15 @@ Request (`POST /api/v1/what-if`, JSON):
   "moves": [{"out": 1, "in": 2}],
   "captain": null,
   "run": null,
-  "mode": "full"
+  "mode": "fast"
 }
 ```
 - `gw_to` = `gw` for "This GW", `gw + horizon_gws − 1` for "6 GWs".
 - `captain` null = the function picks the best captain for the trial squad.
 - `run` null = latest complete run for `gw` (its projections are the inputs).
-- `mode`: `full` (`n_sims` from config) or `fast` only if the owner accepts an approximate mode (Q3).
+- `mode`: `fast` (default, the approximate evaluation on every try) or `full` (`n_sims` from config,
+  sent by the "Run full simulation" button). Decided by the owner (Q3). The approximation method is a
+  phase 3 design choice (quant-researcher) and is reported in provenance.
 
 Response `data`:
 | Field | Meaning |
@@ -371,15 +373,17 @@ Response `data`:
 | `hit_cost`, `ft_used`, `ft_left`, `bank_after`, `budget_for_slot` | from the function; rules from `config/rules.yaml` |
 | `plan` / `hold` | `{mean, p10, p50, p90, hist: [{lo, hi, count}]}` for the XI over `gw..gw_to` |
 | `delta_vs_hold_mean`, `net_after_hits_mean`, `beats_hold_pct`, `worse_than_hold_pct` | from the function (common random numbers: same seed for plan and hold) |
+| `captain_blank_pct` | the trial captain's blank % on the player's own score (team risk, Q1; basis Q2) |
+| `mode` | `fast` or `full`, echoed so the UI labels the numbers "Approximate" or "Full simulation" |
 | `lineup` | auto XI, bench order, captain, vice for the trial squad |
-| `provenance` (envelope) | the run whose projections were used + `whatif_version`, `n_sims`, `seed` |
+| `provenance` (envelope) | the run whose projections were used + `whatif_version`, `mode`, `n_sims`, `seed` |
 
 Behaviour:
 - Writes nothing; results are not logged to `gold.predictions` (only pipeline runs are logged).
 - One evaluation at a time per process; a newer request from the same client supersedes the older
   one (the UI aborts the older fetch; spec §5.2 "latest request wins").
-- Latency target from the spec: < 1 s for a one-GW evaluation; the phase 3 function must be measured
-  against it (Q3).
+- Latency target from the spec: < 1 s for a one-GW evaluation in `fast` mode; the phase 3 function
+  must be measured against it. `full` mode may take seconds (Q3).
 - Before phase 3: returns `availability = no_projection_yet` with `missing: [{"table":
   "optimise.whatif", "phase": 3}]`.
 
@@ -394,7 +398,7 @@ Behaviour:
   `inputs_hash Utf8` (CLAUDE.md medallion rule); `gold.runs` holds the full set per run.
 - Money `Int32` tenths of £m; probabilities `Float64` in [0, 1]; points `Float64`; timestamps
   `Datetime("us","UTC")`; ids `Int32`.
-- **Storage (needs decision, Q-N6):** run-scoped tables accumulate one partition per run
+- **Storage (approved by the owner, Q-N6):** run-scoped tables accumulate one partition per run
   (`data/gold/{table}/run_id={run_id}/part.parquet`) so past runs stay readable (provenance links,
   post-deadline view, trust page). Each partition is still reproducible from bronze as of its
   `silver_bootstrap_run_ts`. `gold.predictions` is append-only by definition (phase 4).
@@ -418,8 +422,8 @@ Behaviour:
 | silver_bootstrap_run_ts | Utf8 | bronze run of the bootstrap silver used |
 | n_sims | Int32 | |
 | seed | Int64 | |
-| haul_min_pts, blank_max_pts | Int32 | thresholds used by this run (spec gap 9; Q2) |
-| captain_threshold_basis | Utf8 | `captain` or `player` (Q2) |
+| haul_min_pts, blank_max_pts | Int32 | thresholds used by this run (spec gap 9) |
+| captain_threshold_basis | Utf8 | `player` (owner decision Q2: captain haul/blank on the player's own score); kept as a column so a later change is visible in provenance |
 | git_commit | Utf8 nullable | code version |
 | logged_at | Datetime UTC nullable | when written to `gold.predictions` (phase 4) |
 
@@ -457,12 +461,13 @@ Float64`. Phase 2 fills `hold`; phase 3 fills the paths (common random numbers w
 Int32`, `sell_price_out Int32`, `price_in Int32`, `is_free Boolean`, `bank_after Int32`.
 
 **`gold.ft_state`** — PK `(run_id, plan_id, gw)`: `ft_before Int32`, `ft_used Int32`, `hits Int32`,
-`ft_after Int32`, `max_banked Int32` (copied from rules), `source Utf8` (`derived` or `config`, Q-N2).
+`ft_after Int32`, `max_banked Int32` (copied from rules), `source Utf8` (`derived` from entry history
+and `config/rules.yaml`, or `config` when the override is set; Q-N2).
 The row for `plan_id = 'now'` is the current state (spec gap 3).
 
 **`gold.captain_options`** — PK `(run_id, gw, player_id)`: `in_xi, in_squad, is_target Boolean`,
 `mean, p10, p50, p90 Float64` (captain points, doubled by the model), `haul_pct, blank_pct Float64`
-(basis per Q2), `rank_safe, rank_balanced, rank_bold Int32` (ties share a rank),
+(on the player's own score, Q2), `rank_safe, rank_balanced, rank_bold Int32` (ties share a rank),
 `recommended_safe, recommended_balanced, recommended_bold Boolean`, `is_vice_suggestion Boolean`,
 `tc_mean, tc_p10, tc_p90 Float64` (tripled distribution, spec gap 10).
 
@@ -471,7 +476,8 @@ The row for `plan_id = 'now'` is the current state (spec gap 3).
 `used_gw Int32 nullable`, `expires_after_gw Int32`, `gain_mean, gain_p10, gain_p90 Float64`,
 `is_recommended_gw Boolean`, `call_this_gw Utf8` (`play`, `save`; only on the target GW row).
 
-**`gold.drivers`** — PK `(run_id, subject_type, subject_id, driver_key)` (spec gap 1; Q4):
+**`gold.drivers`** — PK `(run_id, subject_type, subject_id, driver_key)` (spec gap 1; Q4: approved for
+v2 by the owner, table design still needs quant-researcher sign-off):
 `subject_type Utf8` (`transfer`, `captain`, `xi`, `chip`, `player`), `subject_id Utf8`, `gw Int32`,
 `driver_key Utf8` (`fixture`, `minutes`, `xg`, `xa`, `set_pieces`, `price`, `ownership`,
 `availability`, `cards`, `bonus`, `dc`), `direction Int8` (+1 / −1), `contribution_pts Float64`,
@@ -509,9 +515,10 @@ The UI renders one fixed sentence template per `driver_key`; nothing writes free
 ### 7.5 Phase 5
 - **`gold.ensemble_weights`** — PK `(run_id, source)`: `weight Float64`, `window_gws Int32`.
 
-### 7.6 Silver addition (only if the owner answers Q9 "yes")
+### 7.6 Silver addition (required: the owner answered Q9 "yes")
 - **`silver.event_live`** — PK `(gw, player_id)` from bronze `event-live/{gw}.json`: `minutes`,
-  `total_points`, `bonus`, `bps`, `bronze_run_ts`. Silver contract amendment (backend-engineer).
+  `total_points`, `bonus`, `bps`, `bronze_run_ts`. Silver contract amendment (backend-engineer);
+  scheduled by the tech lead so it lands before the v2 `/logged` view.
 
 ## 8. Staging
 
@@ -531,7 +538,7 @@ the phase 5 gate. The silver-only modes are still built and tested, because they
 "no projection yet" state the app shows every week between `make build` and the next run for a new GW
 (spec §4). Order inside phase 5: §14.
 
-### 8.3 Option for the owner: an early silver-only "This week" page (decision, not plan of record)
+### 8.3 Early-slice options (decided: Option 0, no early build; owner, Q12 and Q-N1, 2026-12-03)
 | | Option 0: wait for phase 5 (plan of record) | Option A: early silver-only "This week" | Option B: early API only |
 |---|---|---|---|
 | Scope | nothing now | API: `/header`, `/meta`, `/freshness`, `/squad`, `/flags` (silver part), `/fixtures`, `/data/manifest`; web: app shell, header (deadline, freshness, provenance placeholder), This week in "no projection yet" mode, tokens, contract-test harness | the same API endpoints and tests, no Next.js |
@@ -540,9 +547,8 @@ the phase 5 gate. The silver-only modes are still built and tested, because they
 | Benefit | full focus on phases 2–4 before the GW19 chip deadline | proves the API ↔ UI contract tests, token pipeline, shell, freshness rule and shared states early; a nicer week view (overlaps Streamlit "My squad") | proves the envelope, freshness rule and offline fixtures early; no new toolchain |
 | Risk to GW19 | none | medium (parallel track) | low |
 
-Tech-lead view: Option 0 protects the GW19 goal. If the owner wants something early, Option A is the
-smallest slice that exercises the whole stack, and it must not delay phase 2 or 3 tasks. This is the
-owner's call (spec Q12, Q-N1).
+Tech-lead view: Option 0 protects the GW19 goal. **Owner decision (2026-12-03): Option 0.** The table
+is kept as the record of what was considered.
 
 ## 9. Repo layout (proposed)
 
@@ -562,7 +568,7 @@ src/fpl_intel/api/            # FastAPI package (backend-engineer)
   openapi_export.py           # writes web/src/lib/api/openapi.json (`make api-schema`)
 tests/api/                    # mirrors the package; golden responses under tests/fixtures/api/
 web/                          # Next.js app (frontend-engineer); `app/` stays the Streamlit v1 app
-  package.json, lockfile, next.config.ts, tsconfig.json, postcss.config.mjs, tailwind.config.ts
+  package.json, pnpm-lock.yaml, next.config.ts, tsconfig.json, postcss.config.mjs, tailwind.config.ts
   components.json             # shadcn/ui config
   src/app/                    # App Router: layout.tsx, page.tsx (This week), sandbox/, captain/,
                               # compare/, plan/, trust/
@@ -584,7 +590,9 @@ environment and `tests/` mirroring the package keep `make test` and `make lint` 
 app goes in `web/` because `app/` is the Streamlit v1 dashboard and Next.js has its own `src/app/`.
 
 New Make targets (proposed): `make api` (FastAPI), `make web` (Next.js dev server), `make app-v2` (both),
-`make api-schema` (regenerate OpenAPI + TS types), `make web-test`, `make web-lint`. Dependencies are
+`make api-schema` (regenerate OpenAPI + TS types), `make web-test`, `make web-lint` (Q-N5: `make test`
+stays Python-only; QA and the gate require `make web-test` and `make web-lint` on web branches).
+Node.js LTS with pnpm, installed only when the phase 5 web build starts (Q-N3). Dependencies are
 added in the phase that builds them: `fastapi` and `uvicorn` (Python, with `uv add`), and in `web/`
 Next.js, React, Tailwind, shadcn/ui's Radix dependencies, `motion`, and dev tools (`openapi-typescript`,
 `vitest`, Testing Library, `axe-core`). No analytics, no remote fonts, no CDN.
@@ -606,7 +614,10 @@ Next.js, React, Tailwind, shadcn/ui's Radix dependencies, `motion`, and dev tool
   `.nm-raised`; `Input` and `Select` triggers get `.nm-well .nm-control`.
 - Motion: `<MotionConfig reducedMotion="user">` at the root plus the in-app preference; components use
   `motion.transition.*` from `tailwind.tokens.ts`, never literal durations (spec §7.4).
-- Fonts: system stack only, no `next/font/google` (spec Q11).
+- Fonts: the family motion-designer picks in D2 (spec Q11), bundled locally in `web/` (font files
+  committed, loaded with `next/font/local` or `@font-face`); never `next/font/google` or a CDN.
+- Themes: dark (D1) and light (D2, spec Q8). D2 adds the light token set to `docs/design/tokens/`;
+  the copies and sync tests above cover both.
 
 ## 11. Testing
 
@@ -645,7 +656,7 @@ All tests run offline and are seeded.
 3. UI tests load the **same golden JSON files** from `tests/fixtures/api/` (through a fetch mock), so
    the API and UI are tested against identical bytes in every state.
 
-**UI (vitest, in `make web-test`)**
+**UI (vitest, in `make web-test`; required by QA and the gate on web branches, Q-N5)**
 - Component tests for every component state in spec §9 (the gallery is the visual reference), with
   `axe-core` checks; reduced-motion tests (final values at once, "was → now" text present).
 - Page tests per state from the golden fixtures: no recommendation styling or "Recommended" text
@@ -663,14 +674,15 @@ All tests run offline and are seeded.
 - Streamlit v1 (`app/`, `make app`, port 8501) remains the dashboard of record through phases 3–4, as
   `docs/PLAN.md` says. Phase 3 extends it; v2 does not replace it until the owner says so.
 - v2 runs on its own ports (API and web, both 127.0.0.1) via new targets; `make app` keeps meaning
-  Streamlit until the owner decides otherwise (Q-N9).
+  Streamlit until v2 reaches parity, then Streamlit is retired (owner, Q-N9).
 - `src/fpl_intel/report/data_access.py` stays the Streamlit read layer. The API does **not** use its
   recorded-fixture fallback: with no silver, the API returns `empty` with "Run `make ingest` and
   `make build`", because v2 must show only stored data. Tests reach the fixtures by building silver
   from them (§11), not through a fallback.
 - Shared logic stays in the pipeline (`optimise/`, `analysis/`, `report/templates`), never in either
   UI: the Markdown report, Streamlit and the API's `/plan/text` render the same stored numbers.
-- Retiring Streamlit (removing the dependency and `app/`) is an owner decision after v2 reaches parity.
+- Retiring Streamlit (removing the dependency and `app/`) happens once v2 reaches parity (owner,
+  Q-N9); the parity check is part of the phase 5 task file.
 
 ## 13. Guardrails
 
@@ -682,8 +694,8 @@ All tests run offline and are seeded.
   sentence templates: "Recommended", "Try in sandbox", "Trial plan", "Copy plan as text", "You make
   these changes in the FPL app." Never "Apply", "Submit", "Sync", "Make transfer". The copy guard
   test enforces it.
-- **Local only.** Both servers bind to `127.0.0.1`. No deployment, no tunnel, no auth layer. LAN or
-  phone access is a separate owner decision (Q-N7).
+- **Local only.** Both servers bind to `127.0.0.1` (owner decision, Q-N7). No deployment, no tunnel,
+  no auth layer, no LAN or phone access.
 - **No telemetry.** `NEXT_TELEMETRY_DISABLED=1` in the web scripts; no analytics packages; no remote
   fonts or CDNs (the same standard QA applied to Streamlit's `gatherUsageStats`).
 - **Numbers come from stored data.** The API serves gold/silver; the UI formats. No number in the app
@@ -699,65 +711,109 @@ Written properly as `docs/tasks/phase-5-v2.md` when the owner opens the build.
 
 | # | Task | Owner | Depends on |
 |---|---|---|---|
+| D2 | Light token set and bundled font family (spec Q8, Q11); design task, before V3 | motion-designer | D1 |
 | V0 | `docs/contracts/api.md` and gold contract sign-off (§7) | tech-lead, quant-researcher, backend-engineer | phases 2–4 contracts |
 | V1 | API skeleton: envelope, errors, db, freshness, `/header`, `/meta`, `/freshness`, `/data/manifest`, route-inventory and read-only tests | backend-engineer | V0 |
 | V2 | Silver endpoints: `/squad`, `/players`, `/players/search`, `/players/{id}` (silver part), `/fixtures`, `/fixtures/squad-grid`, `/plan/horizon`, golden fixtures | backend-engineer | V1 |
-| V3 | Web scaffold: Next.js, Tailwind, shadcn, Motion, tokens copy + sync tests, app shell, header, shared states, contract-test harness | frontend-engineer | V1 (schema export) |
+| V3 | Web scaffold: Next.js, Tailwind, shadcn, Motion, tokens copy (dark + light) + sync tests, bundled fonts, app shell, header, shared states, contract-test harness | frontend-engineer | V1 (schema export), D2 |
 | V4 | Gold endpoints: runs, plan, lineup, transfer paths, captain, chips, drivers, flags, ft-state, plan/text | backend-engineer | V2, phase 3 tables |
 | V5 | What-if endpoint over the phase 3 function | backend-engineer | V4, phase 3 `whatif.evaluate` |
 | V6 | Pages: This week, Captain picker | frontend-engineer | V3, V4 |
 | V7 | Pages: Sandbox, Player compare | frontend-engineer | V3, V5 |
 | V8 | Pages: Plan ahead | frontend-engineer | V3, V4 |
-| V9 | Trust endpoints + page; post-deadline `/logged` | backend-engineer, frontend-engineer | phase 4 tables |
+| V9 | Trust endpoints + page; post-deadline `/logged` with live points | backend-engineer, frontend-engineer | phase 4 tables, `silver.event_live` (§7.6) |
 | V10 | Accessibility and motion review against the spec and gallery | qa-reviewer (+ motion-designer review) | V6–V9 |
 
 Each task branches from `main`, is reviewed by qa-reviewer and merged before the next dependent task
 (CLAUDE.md). The phase 5 gate stays as written in `docs/phases.md`; v2 parity with the weekly report
 would be an extra acceptance check proposed to the owner when the task file is written.
 
-## 15. Open questions for the owner
+## 15. Owner decisions on the open questions
+
+All 19 questions were answered by the owner on 2026-12-03. Text elsewhere in this plan was updated to
+match; the sections changed are named after each decision.
 
 ### Carried over from spec §12 (the ones that change the API or the gold tables)
 1. **Q1 Team risk.** P10 plus "chance this plan scores less than holding", captain blank %, or both?
    Decides the `gold.sim_squad` columns and the `/plan/summary` fields.
+   **Decision (owner, 2026-12-03):** Both: P10 and the chance the plan scores less than holding,
+   **and** captain blank %. (Changed: §5.1 `/plan/summary`, §6 response.)
 2. **Q2 Haul/blank basis for the captain.** Doubled captain score or the player's own score? Decides
    `gold.captain_options` and `gold.runs.captain_threshold_basis`.
+   **Decision (owner, 2026-12-03):** The player's own score. (Changed: §5.3 thresholds, §7.1
+   `captain_threshold_basis`, §7.3 `gold.captain_options`.)
 3. **Q3 What-if speed vs accuracy.** Always the full simulation, or a `fast` mode with a "Run full
    simulation" button? Decides the `mode` parameter and the phase 3 performance target (< 1 s).
+   **Decision (owner, 2026-12-03):** Fast approximate evaluation by default, plus a "Run full
+   simulation" button (`mode = "full"`). The < 1 s target applies to `fast`. (Changed: §6.)
 4. **Q4 Drivers.** Is `gold.drivers` (ranked contributions in points) acceptable, or should "why" stay
    qualitative? Needs quant-researcher input too; every page's "why" depends on it.
+   **Decision (owner, 2026-12-03):** Build `gold.drivers` for v2. The table design still needs
+   quant-researcher sign-off (follow-up). (Changed: §7.3.)
 5. **Q6 Ownership default.** Top-100 ownership/captaincy or overall ownership first? (Affects which
    field the API returns as primary; small.)
+   **Decision (owner, 2026-12-03):** Overall ownership first (it is current); top-100
+   ownership/captaincy secondary, labelled with its GW, because it lags one week. (Changed: §5.1
+   `/flags`, §5.3 `/captain-options`.)
 6. **Q7 Stale rule.** Stale if silver > 24 h old or a newer bootstrap snapshot exists than the run's
    inputs; under 6 h to the deadline, any newer snapshot. Agree, and are the thresholds right?
+   **Decision (owner, 2026-12-03):** Agreed as proposed (24 h, 6 h). (Changed: §3.3 wording only.)
 7. **Q9 Live points after the deadline.** If yes, a `silver.event_live` table (§7.6) and live fields on
    `/logged`; if no, the post-deadline view shows the logged plan until grading.
+   **Decision (owner, 2026-12-03):** Yes. Build `silver.event_live` and add live fields to `/logged`
+   (follow-up: silver contract amendment). (Changed: §5.1 `/logged`, §7.6, §14 V9.)
 8. **Q10 "Copy plan as text".** OK as the only action? If yes, the text comes from `/plan/text` using
    the report templates.
+   **Decision (owner, 2026-12-03):** Yes, the only action; text from `/plan/text`. (Changed: §5.1
+   wording only.)
 9. **Q12 Phase.** Build in phase 5 as planned, or pull a slice forward (§8.3)?
+   **Decision (owner, 2026-12-03):** No early build; v2 waits for phase 5 as in `docs/PLAN.md`.
+   (Changed: header status, §8.3.)
+
+Spec questions Q5 (narrow navigation: OK), Q8 (a light theme is needed as well as dark: design task
+D2) and Q11 (fonts: motion-designer picks the family in D2, bundled locally) do not change the API;
+they are recorded in spec §12. Q8 and Q11 changed §10 and §14 here (D2 before V3).
 
 ### New questions from this plan
 10. **Q-N1 Early slice.** Option 0, A or B in §8.3?
+    **Decision (owner, 2026-12-03):** Moot: no early slice (follows from Q12), i.e. Option 0.
+    (Changed: §8.3.)
 11. **Q-N2 Free-transfer count (FPL-rule interpretation).** The public API gives `event_transfers` and
     chips per GW but not the free-transfer balance. Derive it in phase 3 from entry history and
     `config/rules.yaml` (banking to 5, how Wildcard/Free Hit weeks affect the bank), or let you enter it
     in config each week? Derivation embeds a rule interpretation you should confirm.
+    **Decision (owner, 2026-12-03):** Derive it in phase 3 from entry history and
+    `config/rules.yaml`, with a config override for when the derivation is wrong. (Changed: §7.3
+    `gold.ft_state.source`.)
 12. **Q-N3 Node toolchain.** Install Node.js LTS and choose a package manager (pnpm or npm); allow it in
     `.claude/settings.json`. Only needed when the web build starts.
+    **Decision (owner, 2026-12-03):** Node.js LTS + pnpm, installed only when the phase 5 web build
+    starts. (Changed: §9.)
 13. **Q-N4 Agent ownership.** Extend `frontend-engineer` to own `web/` and `backend-engineer` to own
     `src/fpl_intel/api/` (`.claude/agents/` edits are yours to make).
+    **Decision (owner, 2026-12-03):** Yes: `frontend-engineer` owns `web/`, `backend-engineer` owns
+    `src/fpl_intel/api/`. The owner makes the `.claude/agents/` edits (follow-up).
 14. **Q-N5 Test targets.** Keep `make test` Python-only (fast hook, no Node needed) with separate
     `make web-test` / `make web-lint` that QA runs on web branches and the gate requires? Or fold the
     web tests into `make test`?
+    **Decision (owner, 2026-12-03):** `make test` stays Python-only; separate `make web-test` and
+    `make web-lint`, which QA and the gate require on web branches. (Changed: §9, §11.)
 15. **Q-N6 Gold run history.** Keep run-scoped gold tables partitioned by `run_id` (past runs stay
     readable, each reproducible from bronze), rather than rebuilding gold in place each run? This is
     how provenance links and the post-deadline view work; it refines the "gold is rebuilt from
     silver" rule, so it needs your OK.
+    **Decision (owner, 2026-12-03):** Approved: run-scoped gold tables partitioned by `run_id`.
+    (Changed: §7.0.)
 16. **Q-N7 Local only vs phone.** Localhost only (default), or reachable from your phone on the home
     network? The latter needs an explicit bind address and is a security decision.
+    **Decision (owner, 2026-12-03):** Localhost only (`127.0.0.1`). (Changed: §2, §13.)
 17. **Q-N8 Transfer-path filters.** Precompute a fixed set of filter variants in the planner (the API
     selects one), or allow free-form filters (a second computing endpoint)?
+    **Decision (owner, 2026-12-03):** Precompute a fixed set of filter variants. (Changed: §5.5.)
 18. **Q-N9 Streamlit after v2.** Keep `make app` as Streamlit until v2 parity, then retire Streamlit?
+    **Decision (owner, 2026-12-03):** Yes: keep Streamlit (`make app`) until v2 parity, then retire
+    it. (Changed: §12.)
 19. **Q-N10 What-if as code in phase 3.** Confirm that phase 3 delivers `/fpl-what-if` as a callable
     function with a CLI that the slash command runs (§6). This is the precondition for the
     sandbox and for "one code path".
+    **Decision (owner, 2026-12-03):** Confirmed. The phase 3 task file and contract must say so.

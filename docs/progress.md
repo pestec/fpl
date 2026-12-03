@@ -17,6 +17,29 @@ Template:
 
 ---
 
+## 2026-12-03 — Design — v2 open questions decided
+- Branch / commits: docs-only commit on main (this entry).
+- Agent(s): owner (decisions), tech-lead (recorded them).
+- What changed: owner decisions on all 19 open v2 questions recorded in `docs/design/ui-spec.md` §12
+  (Q1–Q12) and `docs/design/migration-plan.md` §15 (spec carry-overs + Q-N1–Q-N10), with the affected
+  text updated in both docs. Headlines: team risk = P10 + worse-than-hold % + captain blank %; captain
+  haul/blank on the player's own score; sandbox fast approximate by default + "Run full simulation";
+  `gold.drivers` built for v2; overall ownership first; stale rule agreed; light theme needed; live
+  points during the GW; "Copy plan as text" the only action; fonts chosen by motion-designer, bundled
+  locally; no early build (v2 waits for phase 5); FT count derived in phase 3 with a config override;
+  Node LTS + pnpm at phase 5; `make test` stays Python-only with `make web-test`/`make web-lint`;
+  gold partitioned by `run_id`; localhost only; precomputed path filters; Streamlit kept until v2
+  parity; what-if as function + CLI in phase 3.
+- Evidence: docs only; no source, config or agent files touched.
+- Open issues / next step (follow-ups):
+  - **D2** (motion-designer): light theme token set + font family choice, bundled locally; before the
+    phase 5 build. D2 also updates spec §2 (type, theme) and §11, left unchanged here.
+  - **quant-researcher sign-off** on the `gold.drivers` and `gold.runs` table designs.
+  - **`silver.event_live`**: silver contract amendment (backend-engineer), scheduled to land before the
+    v2 `/logged` view.
+  - **Q-N4 agent edits for the owner**: extend `.claude/agents/frontend-engineer` to own `web/` and
+    `backend-engineer` to own `src/fpl_intel/api/`.
+
 ## 2026-12-02 — Design — D1 merged (v2 UI spec, tokens, component gallery; owner approved)
 - Branch / commits: `worktree-agent-a8f7d4d8bcd2d1488` (b257388, 6b77983) → merged to main as 6688f9b.
 - Agent(s): motion-designer (design), qa-reviewer (PASS on b257388, PASS on the 6b77983 delta), owner

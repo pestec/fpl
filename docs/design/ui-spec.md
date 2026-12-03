@@ -28,7 +28,7 @@ reading a small FastAPI layer over DuckDB. The tech lead derives the API and mig
 9. Component inventory (shadcn/ui primitive and Motion usage)
 10. Copy and wording rules
 11. Using the tokens
-12. Open questions for the owner
+12. Owner decisions on the open questions (2026-12-03)
 
 ---
 
@@ -171,7 +171,7 @@ Every page implements all seven. Copy is plain and says what to do next.
 | **Stale** | API `freshness.stale = true` with reasons (e.g. newer bootstrap snapshot than the run's inputs; silver older than 24 h; flags changed since the run) | Yellow `StaleBanner` with diamond icon above the content: "This plan was built at 09:12 from data older than the latest price/flag snapshot (10:40). Re-run `make report` before acting." Numbers stay visible, provenance chip shows a clock icon. |
 | **Error** | API error or validation failure | `ErrorState` in the failing block only (other blocks keep working): what failed, the error id, and the command to retry. Never a blank page; never a stack trace. |
 | **Pre-deadline** | Now < `gameweeks.deadline_time` of the target GW | Normal. Countdown in the header. Under 6 h, the stale rule is stricter (any newer snapshot ⇒ stale). |
-| **Post-deadline** | Now ≥ deadline | Recommendation becomes read-only "Logged before the deadline" (from `gold.predictions`), with what you actually picked beside it once picks are ingested, and a "Graded after GW{n}" placeholder until grading runs. Sandbox switches its default GW to the next one. |
+| **Post-deadline** | Now ≥ deadline | Recommendation becomes read-only "Logged before the deadline" (from `gold.predictions`), with what you actually picked beside it once picks are ingested, live points during the GW (from `silver.event_live`, Q9), and a "Graded after GW{n}" placeholder until grading runs. Sandbox switches its default GW to the next one. |
 | **No projection yet** | Target GW has no `gold.projections` / optimiser rows (today: phases 2–3 not built; later: pipeline not yet run for the new GW) | `PhaseNotice`: "Projections arrive in phase 2; recommendations in phase 3." Page falls back to silver-only content (squad, flags, fixtures, season stats). Lists are sorted by name or slot, **never by anything that looks like merit**, and no block is titled "recommended". |
 
 ## 5. Pages
@@ -192,6 +192,7 @@ vice, XI, bench order and chip call, each with uncertainty and the why.
 ┌ PlanSummary (span 12, raised) ──────────────────────────────────────────────────────────┐
 │ Recommended for GW14: 1 transfer (free) · Captain Player C · No chip                      │
 │ XI projection 56.2  [P10 41 ━━━━●━━━━ P90 73]   vs holding +2.4 ▲  beats holding 64%       │
+│ Risk: P10 41 · worse than holding 36% · captain blank 31%                                  │
 │ [Try in sandbox] [Copy plan as text]   You make these changes in the FPL app.  run r-…/v… │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ Pitch: XI + bench order (span 7) ────────────┐ ┌ Transfers (span 5) ──────────────────────┐
@@ -225,8 +226,8 @@ PhaseNotice, Skeleton, EmptyState, ErrorState.
   "built 09:12, before the 10:40 flags".
 - Error: per card (e.g. chips failed → only the Chip call card shows ErrorState).
 - Pre-deadline: as drawn. Post-deadline: title "GW14 plan (logged before the deadline)", buttons
-  replaced by "What you picked" column next to the recommendation, live/actual points when ingested,
-  "Graded after GW14" badge.
+  replaced by "What you picked" column next to the recommendation, live points during the GW (from
+  `silver.event_live`, Q9) and actual points once the GW is final, "Graded after GW14" badge.
 - No projection yet (today): summary replaced by PhaseNotice; pitch shows the current XI from
   `my_squad` by slot, with fixtures and status flags, no means; transfers/captain/chip cards show
   "Arrives in phase 3"; Flags and risks card works (status, news, chance of playing, yellow cards).
@@ -254,14 +255,17 @@ PhaseNotice, Skeleton, EmptyState, ErrorState.
 | Player mean, P10, P90, haul %, blank % (this GW) | token, captain card | `gold.sim_player` *(proposed)* | phase 2 |
 | Recommended XI, bench order, captain, vice | pitch layout, badges | `gold.lineup` *(proposed)* | phase 3 |
 | Recommended transfer path (moves, hits, FT used) + alternatives 2–5 | TransferCard | `gold.transfer_paths` *(proposed)* | phase 3 |
-| XI mean, P10, P90 for plan and for hold; delta vs hold; beats-hold % | PlanSummary, RiskMeter | `gold.sim_squad` *(proposed)* | phase 2 (sim) + phase 3 (paths) |
+| XI mean, P10, P90 for plan and for hold; delta vs hold; beats-hold %; worse-than-hold % | PlanSummary, RiskMeter | `gold.sim_squad` *(proposed)* | phase 2 (sim) + phase 3 (paths) |
+| Captain blank % (team risk, Q1; player's own score, Q2) | PlanSummary risk line | `gold.captain_options` *(proposed)* | phase 3 |
 | Chip call, FH/BB/TC gain by GW (mean, P10, P90), expiry GW | ChipCallCard | `gold.chips` *(proposed)*; expiry from `config/rules.yaml` via API | phase 3 |
 | Free transfers available now / next GW | Transfers card | **gap**: not in silver; `gold.ft_state` *(proposed)* | phase 3 |
 | Drivers per decision (key, direction, points contribution, value, plain-words template) | DriverList | **gap**: `gold.drivers` *(proposed)* | phase 3 |
 | run_id, model versions, params version, built_at, inputs hash, n_sims, seed | ProvenanceChip | `gold.runs` *(proposed)*; `gold.predictions` | phase 2 (run) / phase 4 (logged) |
 | Freshness: silver built_at, latest bronze snapshot, stale flag + reasons | FreshnessBadge, StaleBanner | `data/silver/_manifest.json` (`built_at`) exists; stale verdict from API | exists (inputs) / phase 5 (API) |
 | Logged prediction, what you picked, actual points (post-deadline) | post-deadline view | `gold.predictions` (phase 4); `silver.my_squad` for picks (exists); `silver.player_gw.total_points` (exists) | phase 4 |
-| Top-100 ownership/captaincy of my players | Flags card ("template" note) | `gold.ownership` *(proposed)* from `silver.top100_picks` (exists, unaggregated) | phase 3 |
+| Live points during the GW (Q9) | post-deadline view | `silver.event_live` *(proposed, new silver table)* | to schedule (before the v2 `/logged` view) |
+| Overall ownership of my players (shown first, Q6) | Flags card | `silver.players.selected_by_percent` | exists |
+| Top-100 ownership/captaincy of my players (secondary, labelled with its GW; lags one week, Q6) | Flags card ("template" note) | `gold.ownership` *(proposed)* from `silver.top100_picks` (exists, unaggregated) | phase 3 |
 
 ### 5.2 Transfer sandbox (`/sandbox`)
 
@@ -294,6 +298,15 @@ the API evaluates the trial plan → result animates in. Up to the number of tra
 each beyond free shows "−4" before you try it. "Undo last" and "Reset to my squad" (confirm dialog if
 more than one move).
 
+**Evaluation mode (Q3, owner 2026-12-03).** Every try runs the fast approximate evaluation by default,
+and the Plan vs hold panel labels its numbers "Approximate". A "Run full simulation" button in the
+panel re-evaluates the same trial plan with the full simulation (`n_sims` from config); the result
+replaces the approximate numbers and the label changes to "Full simulation · 5,000 sims" (count from
+the API). Any new move returns the panel to approximate mode.
+
+**Team risk (Q1, owner 2026-12-03).** Plan vs hold shows P10, the chance the trial plan scores less
+than holding, **and** the trial captain's blank % (player's own score, Q2).
+
 **Components.** SquadList, PlayerRow, Pitch + PlayerToken, ReplacementFinder (FilterBar, PlayerSearch,
 CandidateRow), PlanVsHoldPanel (MetricWithRange ×2, DeltaChip, RiskMeter, RuleCheckList, HitCost,
 BankLine), DistributionChart (overlay mode), HorizonToggle, CaptainSelect, ConfirmDialog, Toast,
@@ -302,8 +315,9 @@ ProvenanceChip, StaleBanner, PhaseNotice.
 **States.**
 - Loading: squad and pitch skeletons; Plan vs hold shows hold numbers once they arrive.
 - Empty: no trial moves → Plan vs hold shows hold only, with "Pick a player to sell to start".
-- Evaluating (sandbox-specific): previous numbers dim to 60 % with an "Evaluating…" label; inputs stay
-  usable; latest request wins (earlier responses are discarded). No spinner animation under reduced motion.
+- Evaluating (sandbox-specific): previous numbers dim to 60 % with an "Evaluating…" label (or
+  "Running full simulation…" after the button); inputs stay usable; latest request wins (earlier
+  responses are discarded). No spinner animation under reduced motion.
 - Invalid (from API validation): rule failures listed in RuleCheckList with the bad-colour ✕ and text
   ("4 players from Club X: max 3", "Over budget by £0.4m"); numbers not shown for an invalid plan.
 - Hit: "This is transfer 2; it costs −4. Net vs hold: −1.6 ▼" (net value from the API).
@@ -336,7 +350,7 @@ Whole swap ≤ 280 ms. Screen readers get one polite announcement after the resu
 | Candidate mean, P10, P90, haul %, blank % (this GW and horizon) | CandidateRow, RangeBar | `gold.sim_player` *(proposed)* | phase 2 |
 | Candidate order for each sort/filter | finder list order | sort by stored column (mean, price, haul %); no client maths | phase 2 |
 | Hold XI mean, P10, P90, histogram | Plan vs hold, overlay | `gold.sim_squad` (plan_id = hold) *(proposed)* | phase 2 |
-| Trial plan XI mean, P10, P90, histogram, delta vs hold, beats-hold %, chance worse than hold, net after hits | Plan vs hold, RiskMeter | **gap**: what-if evaluation service (`/fpl-what-if` logic as an API call) | phase 3 logic / phase 5 API |
+| Trial plan XI mean, P10, P90, histogram, delta vs hold, beats-hold %, chance worse than hold, net after hits, captain blank % (Q1); evaluation mode (`fast` default, `full` on the button, Q3) | Plan vs hold, RiskMeter | **gap**: what-if evaluation service (`/fpl-what-if` logic as an API call) | phase 3 logic / phase 5 API |
 | Rule checks (budget with sell prices, 3/club, squad shape, FT and hit cost, bank after) | RuleCheckList, HitCost, BankLine | what-if service, reading `config/rules.yaml` | phase 3 / phase 5 API |
 | Free transfers available | HitCost | `gold.ft_state` *(proposed)* | phase 3 |
 | Auto XI and captain for the trial squad | pitch, CaptainSelect default | what-if service (lineup optimiser) | phase 3 |
@@ -357,10 +371,10 @@ Whole swap ≤ 280 ms. Screen readers get one polite announcement after the resu
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ Options (span 7) ─────────────────────────────┐ ┌ Selected option (span 5) ─────────────────┐
 │ # Player  fixture  mean(×2)  [P10━●━P90]       │ │ Player C, captain points (×2 from data)   │
-│   haul ▲ 18%  blank ▼ 31%  top-100 capt 42%    │ │ DistributionChart (builds on select)      │
-│ rows re-rank smoothly on appetite/filter       │ │ mean · P10 · P90 · haul · blank           │
-│ recommended row: "Recommended (balanced)" tag  │ │ Why: drivers in plain words               │
-│                                                 │ │ Vice suggestion · TC value this GW        │
+│   haul ▲ 18%  blank ▼ 31%  owned 38%           │ │ DistributionChart (builds on select)      │
+│   top-100 capt 42% (last GW, secondary)        │ │ mean · P10 · P90 · haul · blank           │
+│ rows re-rank smoothly on appetite/filter       │ │ Why: drivers in plain words               │
+│ recommended row: "Recommended (balanced)" tag  │ │ Vice suggestion · TC value this GW        │
 └─────────────────────────────────────────────────┘ └───────────────────────────────────────────┘
 ```
 **Layout, narrow.** Controls collapse into one row (appetite segmented control + "Filters" sheet).
@@ -394,12 +408,12 @@ ProvenanceChip, RankChangeMarker (reduced motion), EmptyState.
 | Field | Shown as | Source | Status |
 |---|---|---|---|
 | Candidate players, fixture, H/A, FDR, status | row | `silver.players`, `silver.fixtures`, `silver.my_squad` | exists |
-| Captain points mean, P10, P90, haul %, blank % (doubled by the model, not the UI) | row, detail | `gold.captain_options` *(proposed)* from sims | phase 3 (sims phase 2) |
+| Captain points mean, P10, P90 (doubled by the model, not the UI); haul %, blank % on the player's own score (Q2) | row, detail | `gold.captain_options` *(proposed)* from sims | phase 3 (sims phase 2) |
 | Rank per appetite (safe, balanced, bold) and recommended flag | row order, tag | `gold.captain_options.rank_safe/rank_balanced/rank_bold` *(proposed)* | phase 3 |
 | Default appetite | toggle default | `config/team.yaml: risk_appetite` via API | exists (config) |
 | Captain-points histogram | DistributionChart | `gold.sim_player` hist *(proposed)* | phase 2 |
-| Top-100 captaincy % and ownership % | OwnershipBadge | `gold.ownership` *(proposed)*; raw `silver.top100_picks` | phase 3 |
-| Overall ownership | row meta | `silver.players.selected_by_percent` | exists |
+| Overall ownership (shown first, Q6) | row meta | `silver.players.selected_by_percent` | exists |
+| Top-100 captaincy % and ownership % (secondary, labelled with its GW; lags one week, Q6) | OwnershipBadge | `gold.ownership` *(proposed)*; raw `silver.top100_picks` | phase 3 |
 | Drivers (fixture, minutes, xG, set pieces, ownership) | DriverList | `gold.drivers` *(proposed)* | phase 3 |
 | Triple Captain value this GW (mean, P10, P90), TC available | TCValueCard | `gold.chips` *(proposed)* | phase 3 |
 | Vice suggestion | ViceCard | `gold.lineup.is_vice` *(proposed)* | phase 3 |
@@ -407,7 +421,9 @@ ProvenanceChip, RankChangeMarker (reduced motion), EmptyState.
 | run_id, model version | ProvenanceChip | `gold.runs` *(proposed)* | phase 2 |
 
 Haul and blank thresholds are shown in a tooltip ("Haul = 10+ points, blank = 2 or fewer") **from the
-API**, so a threshold change in the model is reflected without a UI change.
+API**, so a threshold change in the model is reflected without a UI change. For a captain they apply
+to the player's own score, not the doubled captain score (Q2): the tooltip says "of the player's own
+points".
 
 ### 5.4 Player compare (`/compare`)
 
@@ -431,7 +447,7 @@ API**, so a threshold change in the model is reflected without a UI change.
 ├ Attack ───────┼ season xG, xA, goals, assists; per-90 (phase 2)           │
 ├ Set pieces ───┼ penalties / corners / free kicks order                    │
 ├ Price ────────┼ now, sell (if owned), 30-day price line, forecast (ph 3)   │
-├ Ownership ────┼ overall %, top-100 % and captaincy % (phase 3)            │
+├ Ownership ────┼ overall % first; top-100 % and captaincy % (last GW, ph 3)│
 └───────────────┴──────────────┴──────────────┴──────────────┴──────────────┘
 ```
 **Layout, narrow.** Two columns visible; further columns scroll horizontally with snap; row labels
@@ -478,8 +494,8 @@ OwnershipBadge, PriceMoveBadge, EmptyState.
 | Mean, P10, P90, haul %, blank % per GW and horizon; histogram | Projection rows | `gold.sim_player` *(proposed)* | phase 2 |
 | Price history | price line | `silver.prices_daily.now_cost` by `snapshot_date` | exists |
 | Price forecast | PriceMoveBadge | `gold.price_forecast` *(proposed)* | phase 3 |
-| Overall ownership | Ownership row | `silver.players.selected_by_percent` | exists |
-| Top-100 ownership / captaincy % | Ownership row | `gold.ownership` *(proposed)* | phase 3 |
+| Overall ownership (shown first, Q6) | Ownership row | `silver.players.selected_by_percent` | exists |
+| Top-100 ownership / captaincy % (secondary, labelled with its GW; lags one week, Q6) | Ownership row | `gold.ownership` *(proposed)* | phase 3 |
 | Drivers | Why row | `gold.drivers` *(proposed)* | phase 3 |
 | run_id, model version | ProvenanceChip in the header row | `gold.runs` *(proposed)* | phase 2 |
 
@@ -625,11 +641,14 @@ of every page.
    (transfer|captain|xi|chip|player), subject_id, driver_key (fixture|minutes|xg|xa|set_pieces|price|
    ownership|availability|cards|bonus|dc), direction (+/−), contribution_pts, value, value_unit,
    rank`. The UI renders a fixed sentence template per `driver_key` with these values; it never writes
-   free text itself. All six pages need it (phase 3).
+   free text itself. All six pages need it (phase 3). Q4 (owner, 2026-12-03): build it for v2; the
+   table design still needs quant-researcher sign-off.
 2. **What-if evaluation** for the sandbox: a request/response service (squad + moves + captain →
    XI mean, P10, P90, histogram, delta vs hold, beats-hold %, chance worse than hold, net after hits,
    rule-check results, bank after, FT left). The `/fpl-what-if` command is the logic; the API must
-   expose it (phase 3 logic, phase 5 API). Latency target: < 1 s for a 1-GW evaluation (see Q3).
+   expose it (phase 3 logic, phase 5 API). Q3 (owner, 2026-12-03): a fast approximate mode is the
+   default (latency target < 1 s for a 1-GW evaluation) and a full-simulation mode runs on the "Run
+   full simulation" button. Q1: the response also carries the trial captain's blank %.
 3. **Free transfers available** (now and per GW under a path) are not in silver. Proposed
    `gold.ft_state` from the transfer planner (phase 3).
 4. **Chips remaining** need rule logic (chip set halves, expiry) → `gold.chips` (phase 3), not UI.
@@ -641,12 +660,12 @@ of every page.
 7. **Freshness verdict**: the API returns `{stale, reasons[], silver_built_at, latest_bronze_run_ts,
    run_built_at}` so the UI never compares timestamps to decide staleness.
 8. **Live points after the deadline**: event-live data is in bronze but not in silver;
-   `player_gw.total_points` covers in-progress matches after an ingest. Decide whether post-deadline
-   pages show live points (Q9).
+   `player_gw.total_points` covers in-progress matches after an ingest. Q9 (owner, 2026-12-03):
+   post-deadline pages show live points during the GW, from a new `silver.event_live` table.
 9. **Haul/blank thresholds and histogram bins** must come with the sim output so tooltips and axes
    are data-driven.
 10. **Captain points** (doubled, or tripled for TC) must be stored as their own distribution, not
-    multiplied in the UI.
+    multiplied in the UI. Captain haul % and blank % use the player's own score (Q2).
 
 ## 7. Motion system
 
@@ -850,27 +869,60 @@ The platform recommends; the human clicks. No string may suggest the app touches
   Restyle `Card` with `.nm-raised`, `Input`/`Select` trigger with `.nm-well .nm-control`.
 - Use `motion-reduce:` variants for any CSS animation not driven by the `--dur-*` variables.
 
-## 12. Open questions for the owner
+
+## 12. Owner decisions on the open questions
+
+All twelve questions were answered by the owner on 2026-12-03. Each decision is final for v2 unless
+the owner reopens it. Where a decision changed text elsewhere in this spec, the section is named.
 
 1. **Team "risk" wording.** The spec shows team risk as the P10 (downside) plus "chance this plan
    scores less than holding". Is that the risk you want, or blank % of the captain, or both?
+   **Decision (owner, 2026-12-03):** Both. Team risk shows the P10 and the chance the plan scores
+   less than holding, **and** the captain's blank %. (Changed: §5.1 PlanSummary and data needs,
+   §5.2 Plan vs hold and data needs, §6 gap 2.)
 2. **Haul / blank thresholds.** GW13 notes use haul 10+ and blank ≤ 2. For the captain, should haul
    and blank refer to the doubled captain score or the player's score?
+   **Decision (owner, 2026-12-03):** The player's own score, not the doubled captain score. Mean,
+   P10 and P90 for a captain stay in captain points (doubled by the model). (Changed: §5.1 and §5.3
+   data needs, §5.3 threshold tooltip, §6 gap 10.)
 3. **Sandbox speed versus accuracy.** A full 5,000-sim what-if per click may take seconds. Accept a
    faster approximate evaluation with a "Run full simulation" button, or always run the full sim?
+   **Decision (owner, 2026-12-03):** Fast approximate evaluation by default on every try, plus a
+   "Run full simulation" button. (Changed: §5.2 interaction, states and data needs, §6 gap 2.)
 4. **Drivers.** Is the proposed `gold.drivers` (ranked contributions in points) acceptable to the
    quant-researcher, or should "why" stay qualitative in v2?
+   **Decision (owner, 2026-12-03):** Build `gold.drivers` (ranked contributions in points) for v2.
+   The table design still needs quant-researcher sign-off before it goes into a contract.
+   (Changed: §6 gap 1.)
 5. **Narrow navigation.** Four tabs + "More" (Compare and Model trust behind More): OK?
+   **Decision (owner, 2026-12-03):** OK, as specified in §3.2.
 6. **Ownership default.** Show top-100 ownership/captaincy (the template you play against) or overall
    ownership first?
+   **Decision (owner, 2026-12-03):** Overall ownership first, because it is current. Top-100
+   ownership/captaincy is secondary and is labelled with the GW it comes from, because it lags one
+   week. (Changed: §5.1 data needs, §5.3 layout and data needs, §5.4 ownership row.)
 7. **Stale rule.** Proposed: stale if silver is > 24 h old or a newer bootstrap snapshot exists than
    the run's inputs; under 6 h to the deadline, any newer snapshot. Agree?
+   **Decision (owner, 2026-12-03):** Agreed as proposed (24 h; 6 h strict window). No text change.
 8. **Theme.** Dark only for v2 (as briefed), or is a light theme needed later?
+   **Decision (owner, 2026-12-03):** A light theme is needed as well as dark. Follow-up design task
+   **D2** (motion-designer): a light token set, before the phase 5 build starts. D2 updates §2 and
+   §11 (theme and token text) on its own branch; this commit leaves them unchanged.
 9. **Post-deadline live points.** Show live points during the GW (needs event-live in silver), or only
    the logged plan until grading?
+   **Decision (owner, 2026-12-03):** Yes, show live points during the GW. This needs a new
+   `silver.event_live` table and live fields on the post-deadline (`/logged`) view. (Changed: §4
+   post-deadline state, §5.1 states and data needs, §6 gap 8.)
 10. **"Copy plan as text".** Is copying a plain-text plan acceptable as the only action, given the
     "human clicks" rule?
+    **Decision (owner, 2026-12-03):** Yes; it is the only action. No text change.
 11. **Fonts.** The spec uses the system font stack (no downloads). If you want a specific typeface
     (e.g. Inter), it must be bundled locally with the app.
+    **Decision (owner, 2026-12-03):** The owner delegates the choice: motion-designer picks the best
+    family for this data-dense platform (for example Inter with tabular figures, plus a monospace for
+    numbers and ids), bundled locally with the app (no CDN, no remote font service). Part of D2,
+    which updates the §2 type line; this commit leaves it unchanged.
 12. **Phase.** PLAN.md places the v2 app in phase 5 (after GW19). Should any v2 page (e.g. This week
     with silver-only content) be built earlier, or does the build wait for phase 5 as planned?
+    **Decision (owner, 2026-12-03):** No early build. The v2 build waits for phase 5, as in
+    `docs/PLAN.md`. No text change.
