@@ -127,9 +127,10 @@ def neutral_snapshot(
     """A `prices_daily`-shaped snapshot from `player_gw` up to as_of: club of the last row,
     status ``a``, no chance, ``now_cost`` = that row's ``value``, stamped before `deadline`."""
     ts = deadline - SNAPSHOT_GAP
+    cols = player_gw.columns
     last = (
         player_gw.filter(pl.col("gw").is_not_null() & (pl.col("gw") <= as_of_gw))
-        .sort("player_id", "gw", "kickoff_time")
+        .sort(["player_id", "gw", *[c for c in ("kickoff_time", "fixture_id") if c in cols]])
         .group_by("player_id", maintain_order=True)
         .last()
     )
@@ -138,7 +139,7 @@ def neutral_snapshot(
         pl.lit(ts).alias("snapshot_ts"),
         "player_id",
         "team_id",
-        pl.col("value").alias("now_cost"),
+        (pl.col("value") if "value" in cols else pl.lit(None)).alias("now_cost"),
         pl.lit("a").alias("status"),
         pl.lit(None).alias("chance_of_playing_next_round"),
     )
@@ -148,10 +149,15 @@ def neutral_snapshot(
     )
 
 
+def _keep(frame: pl.DataFrame, allowed: Sequence[str]) -> pl.DataFrame:
+    """The `allowed` columns `frame` has (an extract may carry fewer)."""
+    return frame.select([c for c in allowed if c in frame.columns])
+
+
 def cut_silver(silver: Mapping[str, pl.DataFrame], as_of_gw: int) -> dict[str, pl.DataFrame]:
     """The silver tables a projection for GW as_of+1 may see (module docstring)."""
     target = as_of_gw + 1
-    gameweeks = silver["gameweeks"].select(GAMEWEEK_COLS)
+    gameweeks = _keep(silver["gameweeks"], GAMEWEEK_COLS)
 
     def upto(name: str) -> pl.DataFrame:
         return silver[name].filter(pl.col("gw").is_not_null() & (pl.col("gw") <= as_of_gw))
@@ -161,8 +167,8 @@ def cut_silver(silver: Mapping[str, pl.DataFrame], as_of_gw: int) -> dict[str, p
         "teams": silver["teams"],
         "team_gw": upto("team_gw"),
         "player_gw": player_gw,
-        "fixtures": silver["fixtures"].select(FIXTURE_COLS),
-        "players": silver["players"].select(PLAYER_COLS),
+        "fixtures": _keep(silver["fixtures"], FIXTURE_COLS),
+        "players": _keep(silver["players"], PLAYER_COLS),
         "gameweeks": gameweeks,
         "prices_daily": neutral_snapshot(
             player_gw, silver["prices_daily"], as_of_gw, _deadline(gameweeks, target)
