@@ -17,6 +17,25 @@ Template:
 
 ---
 
+## 2026-12-03 — Phase 2 — T2b/T2c merged (points components, scoring, projections frame)
+- Branch / commits: `worktree-agent-a6538fce8fb03a310` (6ab01bd merge of T2b WIP 46519b6, 92f6f77,
+  14754a4, 0492eb4, 7397f75) → merged to main as 2ab960e. Both worktrees removed.
+- Agent(s): quant-researcher (T2b hit the turn limit; T2c finished it), qa-reviewer (PASS).
+- What changed: `config/rules.yaml` `scoring` (verbatim from bootstrap `game_config.scoring`) +
+  `scoring_thresholds` (60/60/3/2, not in the API); `models/scoring.py` (`check_game_config`,
+  `check_history`); `player_points/{rates,poisson,points,assemble}.py`; `projections()` returns the full
+  §5 frame; params `player_rates` (50/50 season/last 6) and per-status `recovery_gws` (`s: 1`, closes
+  the T2a QA medium); `player_points` MODEL_VERSION 0.2.0; 51 new tests.
+- Evidence: `make test` 558 passed, 1 skipped on main after merge; `make lint` green. QA: rules.yaml
+  scoring == recorded `game_config.scoring` (35 keys); **`check_history` on live silver: 7,911
+  finished player-matches, 0 differences from FPL `total_points`**; Poisson floor maths verified by
+  brute force; xpts − Σ pts_* max abs diff 0.0; live frame validates against the gold schema.
+- Open (non-blocking): pipeline must run the scoring checks (T2d spec); CS ignores a sub after 60' +
+  late goal, own goals and penalties not modelled (documented); 675 of 677 players projected (T2d logs
+  why); `make test-fast` ~84 s vs ~30 s target (queue a speed-up after the gate).
+- Next: T2d (`models/pipeline.py:project`, simulator reads `rules.yaml scoring`, first live
+  `make project GW=13` on a scratch copy) — running.
+
 ## 2026-12-03 — Phase 2 — T4a merged (Monte Carlo player simulator)
 - Branch / commits: `worktree-agent-a44e838cdfff373f7` (bf85b76 merge of WIP f627a8e, 5c53148,
   7cf7b5f) → merged to main as 31d1215. Both T4a worktrees removed.
