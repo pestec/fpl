@@ -1,28 +1,33 @@
 """Summaries of player sims: `gold.sim_player` (§6) and the player rows of `gold.sim_hist` (§7).
 
-A sim's points are integer event points plus the fractional bonus expected value. ``mean`` uses
-those points as they are (so it converges to expected points). Every distribution statistic uses
-the **integer points** ``floor(points)``: P10/P50/P90 (``inverted_cdf``, so they are integers),
-``haul_pct = P(int >= haul_min_pts)``, ``blank_pct = P(int <= blank_max_pts)`` and the histogram
-bins ``[bin, bin + 1)``. Because floor is monotone, these equal the same statistics on the raw
-points read off the unit bins (e.g. a P50 of 4 means the median sim lies in [4, 5)).
+A ``PlayerSim`` carries whole **event points** per sim (``points``) and the **expected bonus** for
+the simulated minutes (``bonus``) separately (sim 0.2.0, T2f).
+
+- ``mean`` = mean(event points) + mean(expected bonus): the expected points, unchanged by keeping
+  the bonus apart.
+- Every distribution statistic uses the event points only: P10/P50/P90 (``inverted_cdf``, so they
+  are sample values, i.e. integers), ``haul_pct = P(points >= haul_min_pts)``,
+  ``blank_pct = P(points <= blank_max_pts)`` and the histogram's unit bins ``[bin, bin + 1)``.
+  Bonus is an expected value, not a simulated event, so it never shifts a sim's points (adding it
+  and flooring made a ``bonus_per90 >= 1`` player unable to blank).
 
 Windows: one row per GW in which the player has a fixture (a double sums both, a blank GW has no
 row) plus one horizon row ``(gw_from, gw_to)`` summing every GW (omitted when the horizon is a
-single GW: it would be the same row). Captain rows (``basis = 'captain'``, ``floor(2 * points)``)
-are written for single-GW windows only.
+single GW: it would be the same row). Captain rows (``basis = 'captain'``, event points x
+``rules.yaml squad.captain_multiplier``) are written for single-GW windows only.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 import numpy as np
 import polars as pl
 
 from fpl_intel.sim.montecarlo import MODEL_VERSION, PlayerSim
 
-_EPS = 1e-9  # guards floor() against float error in event points + bonus
+_EPS = 1e-9  # guards floor() against float error in float-typed whole points
 QUANTILES = (0.10, 0.50, 0.90)
 
 SIM_PLAYER_COLS: dict[str, pl.DataType] = {
@@ -53,19 +58,33 @@ SIM_HIST_COLS: dict[str, pl.DataType] = {
 }
 
 
+def captain_multiplier(rules: Mapping[str, Any]) -> float:
+    """`rules.yaml: squad.captain_multiplier`."""
+    return float(rules["squad"]["captain_multiplier"])
+
+
 def integer_points(points: np.ndarray) -> np.ndarray:
-    """``floor(points)`` as int64 (the points a sim is scored as for distribution statistics)."""
+    """Event points as int64 (as they are when already integer; ``floor`` of float input)."""
+    if np.issubdtype(np.asarray(points).dtype, np.integer):
+        return np.asarray(points, dtype=np.int64)
     return np.floor(points + _EPS).astype(np.int64)
 
 
 def window_stats(
-    points: np.ndarray, minutes: np.ndarray, haul_min_pts: int, blank_max_pts: int
+    points: np.ndarray,
+    bonus: np.ndarray,
+    minutes: np.ndarray,
+    haul_min_pts: int,
+    blank_max_pts: int,
 ) -> dict[str, float]:
-    """mean, p10/p50/p90, haul_pct, blank_pct, p_appear for one window (1-D arrays per sim)."""
+    """mean, p10/p50/p90, haul_pct, blank_pct, p_appear for one window (1-D arrays per sim).
+
+    `points`: event points; `bonus`: expected bonus. Only `mean` includes the bonus.
+    """
     ints = integer_points(points)
     q = np.quantile(ints, QUANTILES, method="inverted_cdf")
     return {
-        "mean": float(points.mean()),
+        "mean": float(np.mean(points) + np.mean(bonus)),
         "p10": float(q[0]),
         "p50": float(q[1]),
         "p90": float(q[2]),
@@ -83,14 +102,25 @@ def histogram(ints: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 def player_windows(
     sim: PlayerSim, gw_from: int, gw_to: int
-) -> list[tuple[int, int, np.ndarray, np.ndarray]]:
-    """(gw_from, gw_to, points, minutes) per window: each GW with a fixture, then the horizon."""
+) -> list[tuple[int, int, np.ndarray, np.ndarray, np.ndarray]]:
+    """(gw_from, gw_to, event points, expected bonus, minutes) per window: each GW with a
+    fixture, then the horizon."""
     outside = [gw for gw in sim.gws if not gw_from <= gw <= gw_to]
     if outside:
         raise ValueError(f"player {sim.player_id}: GWs {outside} outside [{gw_from}, {gw_to}]")
-    windows = [(gw, gw, sim.points[i], sim.minutes[i]) for i, gw in enumerate(sim.gws)]
+    windows = [
+        (gw, gw, sim.points[i], sim.bonus[i], sim.minutes[i]) for i, gw in enumerate(sim.gws)
+    ]
     if gw_from != gw_to:
-        windows.append((gw_from, gw_to, sim.points.sum(axis=0), sim.minutes.sum(axis=0)))
+        windows.append(
+            (
+                gw_from,
+                gw_to,
+                sim.points.sum(axis=0),
+                sim.bonus.sum(axis=0),
+                sim.minutes.sum(axis=0),
+            )
+        )
     return windows
 
 
@@ -101,8 +131,13 @@ def summarise(
     n_sims: int,
     haul_min_pts: int,
     blank_max_pts: int,
+    *,
+    captain_mult: float,
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
-    """(`sim_player` frame, `sim_hist` player/captain frame), without run_id / inputs_hash."""
+    """(`sim_player` frame, `sim_hist` player/captain frame), without run_id / inputs_hash.
+
+    `captain_mult` = `captain_multiplier(rules)` (rules.yaml `squad.captain_multiplier`).
+    """
     rows: list[dict] = []
     hist: dict[str, list] = {k: [] for k in ("subject_id", "basis", "gw_from", "gw_to", "bin", "n")}
 
@@ -120,15 +155,15 @@ def summarise(
         if sim.points.shape[1] != n_sims:
             raise ValueError(f"player {sim.player_id}: {sim.points.shape[1]} sims, not {n_sims}")
         pid = str(sim.player_id)
-        for lo_gw, hi_gw, points, minutes in player_windows(sim, gw_from, gw_to):
-            stats = window_stats(points, minutes, haul_min_pts, blank_max_pts)
+        for lo_gw, hi_gw, points, bonus, minutes in player_windows(sim, gw_from, gw_to):
+            stats = window_stats(points, bonus, minutes, haul_min_pts, blank_max_pts)
             rows.append(
                 {"player_id": sim.player_id, "gw_from": lo_gw, "gw_to": hi_gw, **stats}
                 | {"n_sims": n_sims, "model_version": MODEL_VERSION}
             )
             add_hist(pid, "player", lo_gw, hi_gw, integer_points(points))
             if lo_gw == hi_gw:
-                add_hist(pid, "captain", lo_gw, hi_gw, integer_points(2.0 * points))
+                add_hist(pid, "captain", lo_gw, hi_gw, integer_points(captain_mult * points))
 
     sim_player = pl.DataFrame(rows, schema=SIM_PLAYER_COLS) if rows else _empty(SIM_PLAYER_COLS)
     if not hist["bin"]:
