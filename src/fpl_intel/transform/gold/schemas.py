@@ -209,6 +209,9 @@ SIM_PLAYER = TableSpec(
     checks=(_ordered("p10 <= p50 <= p90", "p10", "p50", "p90"),),
 )
 
+_HIST_GROUP = ("run_id", "subject_type", "subject_id", "basis", "gw_from", "gw_to")
+_HIST_SUM = pl.col("count").sum().over(_HIST_GROUP)
+
 SIM_HIST = TableSpec(
     "sim_hist",
     (
@@ -222,7 +225,15 @@ SIM_HIST = TableSpec(
         *_PROV,
     ),
     ("run_id", "subject_type", "subject_id", "basis", "gw_from", "gw_to", "bin"),
-    checks=(("hi > lo", pl.col("hi") > pl.col("lo")),),
+    checks=(
+        ("hi > lo", pl.col("hi") > pl.col("lo")),
+        # bins are half-open [bin, bin + 1) (contract section 7, checks added by T4)
+        ("lo == bin", pl.col("lo") == pl.col("bin").cast(F64)),
+        ("hi == bin + 1", pl.col("hi") == pl.col("bin").cast(F64) + 1.0),
+        # every (subject, basis, window) histogram holds the same number of sims; the producer
+        # checks that number against the run's n_sims (the validator does not know it)
+        ("count sums equal per (subject, basis, gw_from, gw_to)", _HIST_SUM.max() == _HIST_SUM),
+    ),
 )
 
 SIM_SQUAD = TableSpec(

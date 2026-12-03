@@ -323,3 +323,28 @@ def test_sim_hist_hi_above_lo_and_counts_non_negative() -> None:
         validate(spec, _hist(hi=1.0))
     with pytest.raises(GoldValidationError, match="below 0"):
         validate(spec, _hist(count=-1))
+
+
+def test_sim_hist_bins_are_unit_half_open_intervals() -> None:
+    spec = ALL_TABLES["sim_hist"]
+    validate(spec, _hist(bin=-3, lo=-3.0, hi=-2.0))
+    with pytest.raises(GoldValidationError, match="lo == bin"):
+        validate(spec, _hist(bin=2, lo=1.0, hi=3.0))
+    with pytest.raises(GoldValidationError, match=r"hi == bin \+ 1"):
+        validate(spec, _hist(bin=2, lo=2.0, hi=4.0))
+
+
+def test_sim_hist_counts_sum_to_the_same_total_per_histogram() -> None:
+    spec = ALL_TABLES["sim_hist"]
+    ok = pl.concat(
+        [
+            _hist(bin=0, lo=0.0, hi=1.0, count=4),
+            _hist(bin=1, lo=1.0, hi=2.0, count=6),
+            _hist(subject_id="2", count=10),
+            _hist(basis="captain", count=10),
+        ]
+    )
+    validate(spec, ok)
+    bad = pl.concat([ok, _hist(subject_id="3", count=9)])
+    with pytest.raises(GoldValidationError, match="count sums equal"):
+        validate(spec, bad)
