@@ -1,24 +1,30 @@
 """Squad simulation for one FPL entry (gold contract phase 2, §8): the `hold` plan.
 
-Given the squad (15 players) and each player's simulated points and minutes per GW (from
-``montecarlo.simulate_players``, the same keyed streams as ``gold.sim_player``), per GW:
+Given the squad (15 players) and each player's simulated event points, expected bonus and minutes
+per GW (from ``montecarlo.simulate_players``, the same keyed streams as ``gold.sim_player``), per
+GW:
 
 - **Lineup** (`pick_lineup`): the valid XI with the highest expected points (``projections.xpts``
   summed over the GW's fixtures). Every formation allowed by `rules.yaml squad.formation_min` /
   `formation_max` with `starting_xi` players is enumerated; within a position the best players by
   xpts start (ties: lower player id). Bench = the squad's other players: goalkeepers first (FPL's
   bench slot 12), then outfielders by xpts. Captain = highest xpts in the XI, vice = second.
-- **Points per sim** (`xi_points`), as FPL scores them:
+- **Points per sim** (`xi_weights`, `xi_points`), as FPL scores them:
   *autosubs*: each starter (in XI order) with 0 minutes in all his GW fixtures is replaced by the
   first bench player, in bench order, who played, is not already used, and keeps the formation
   inside [formation_min, formation_max] (so a goalkeeper is only replaced by a goalkeeper and a
   DEF whose exit would leave fewer than the minimum DEF is only replaced by a DEF);
   *captaincy*: the captain's points are multiplied by `squad.captain_multiplier`; if the captain
   did not play, the vice-captain's are (if he played).
-- `simulate_squad` returns one points array per GW and the horizon sum; `summarise_squad` turns
-  them into `gold.sim_squad` rows and the squad rows of `gold.sim_hist` (`basis = 'xi'`). As in
-  `sim_player`, the mean keeps the fractional expected bonus and the quantiles / histogram use
-  ``floor(points)`` with ``inverted_cdf``; no horizon row when the horizon is a single GW.
+- **Event points and expected bonus** (sim 0.2.0, T2f): the same per-sim weights (who is on the
+  pitch after autosubs, x the multiplier for whoever holds the armband) are applied to the
+  players' whole event points (`SquadGW.points`) and to their expected bonus (`SquadGW.bonus`),
+  so a sub's bonus counts when he comes on and the captain's bonus is multiplied too.
+- `simulate_squad` returns per GW the XI event points and XI expected bonus per sim, and the
+  horizon sums; `summarise_squad` turns them into `gold.sim_squad` rows and the squad rows of
+  `gold.sim_hist` (`basis = 'xi'`). As in `sim_player`, ``xi_mean`` = mean(XI event points) +
+  mean(XI expected bonus), while the quantiles (``inverted_cdf``) and the histogram use the
+  event points only; no horizon row when the horizon is a single GW.
 """
 
 from __future__ import annotations
@@ -146,30 +152,30 @@ def pick_lineup(
 # --- points per sim -------------------------------------------------------------------------
 
 
-def xi_points(
-    points: np.ndarray,
+def xi_weights(
     minutes: np.ndarray,
     positions: Sequence[str],
     lineup: Lineup,
     formation: Formation,
     autosubs: bool = True,
 ) -> np.ndarray:
-    """XI points per sim (`points`, `minutes`: (squad size, n_sims) for one GW).
+    """Per player and sim, how many times his points count for the XI (`minutes`: (squad size,
+    n_sims) for one GW): 0 off the pitch, 1 on it, `captain_multiplier` with the armband.
 
     A player "played" when his minutes over the GW's fixtures are > 0. With `autosubs`, a starter
     who did not play is replaced by the first bench player who played, is unused and keeps the
-    formation valid. Captain points x `captain_multiplier`, or the vice's if the captain did not
-    play (no bonus when neither played).
+    formation valid. The captain's weight is `captain_multiplier`, or the vice's if the captain
+    did not play (no extra weight when neither played).
     """
-    if points.shape != minutes.shape or points.shape[0] != len(positions):
-        raise ValueError("points / minutes must be (squad size, n_sims) and match positions")
-    n = points.shape[1]
+    if minutes.ndim != 2 or minutes.shape[0] != len(positions):
+        raise ValueError("minutes must be (squad size, n_sims) and match positions")
+    n = minutes.shape[1]
     played = minutes > 0
-    on = np.zeros(points.shape, dtype=bool)
+    on = np.zeros(minutes.shape, dtype=bool)
     on[list(lineup.xi)] = True
     if autosubs:
         counts = {p: np.full(n, sum(positions[i] == p for i in lineup.xi)) for p in POSITIONS}
-        used = np.zeros(points.shape, dtype=bool)
+        used = np.zeros(minutes.shape, dtype=bool)
         for s in lineup.xi:
             out = ~played[s]
             ps = positions[s]
@@ -188,11 +194,28 @@ def xi_points(
                 counts[ps] = counts[ps] - ok
                 counts[pb] = counts[pb] + ok
                 out = out & ~ok
-    total = (points * on).sum(axis=0)
+    weights = on.astype(float)
     extra = formation.captain_multiplier - 1.0
     cap, vice = lineup.captain, lineup.vice
-    armband = np.where(played[cap], points[cap], np.where(played[vice], points[vice], 0.0))
-    return total + extra * armband
+    weights[cap] += extra * played[cap]
+    weights[vice] += extra * (~played[cap] & played[vice])
+    return weights
+
+
+def xi_points(
+    points: np.ndarray,
+    minutes: np.ndarray,
+    positions: Sequence[str],
+    lineup: Lineup,
+    formation: Formation,
+    autosubs: bool = True,
+) -> np.ndarray:
+    """XI points per sim (`points`, `minutes`: (squad size, n_sims) for one GW), weighted by
+    `xi_weights`. Works the same for event points and for expected bonus."""
+    if points.shape != minutes.shape:
+        raise ValueError("points / minutes must be (squad size, n_sims) and match positions")
+    weights = xi_weights(minutes, positions, lineup, formation, autosubs)
+    return (weights * points).sum(axis=0)
 
 
 # --- the squad ------------------------------------------------------------------------------
@@ -204,11 +227,22 @@ class SquadGW:
     player_ids: tuple[int, ...]  # squad order (the index space of `lineup`)
     lineup: Lineup
     xpts: np.ndarray  # per squad player, summed over the GW's fixtures
-    points: np.ndarray  # XI points per sim, with autosubs
+    points: np.ndarray  # XI event points per sim, with autosubs (whole numbers)
     points_no_autosubs: np.ndarray
+    bonus: np.ndarray  # XI expected bonus per sim, with autosubs (captain's multiplied)
+    bonus_no_autosubs: np.ndarray
 
     def ids(self, indices: Iterable[int]) -> list[int]:
         return [self.player_ids[i] for i in indices]
+
+    @property
+    def mean(self) -> float:
+        """Expected XI points with autosubs: event points' mean + expected bonus' mean."""
+        return float(self.points.mean() + self.bonus.mean())
+
+    @property
+    def mean_no_autosubs(self) -> float:
+        return float(self.points_no_autosubs.mean() + self.bonus_no_autosubs.mean())
 
 
 @dataclass
@@ -220,6 +254,10 @@ class SquadSim:
     @property
     def horizon_points(self) -> np.ndarray:
         return np.sum([g.points for g in self.gws], axis=0)
+
+    @property
+    def horizon_bonus(self) -> np.ndarray:
+        return np.sum([g.bonus for g in self.gws], axis=0)
 
 
 def simulate_squad(
@@ -236,7 +274,8 @@ def simulate_squad(
     `squad`: `player_id`, `position` (one row per squad player). `xpts`: `player_id`, `gw`,
     `xpts` projection rows (a double has two rows; a blank or unprojected player has none and
     counts as 0). `sims`: `PlayerSim`s for (a subset of) the squad; a squad player without a sim
-    (p_available 0 or no fixture) scores 0 and does not play.
+    (p_available 0 or no fixture) scores 0 and does not play. Event points (`sim.points`) and
+    expected bonus (`sim.bonus`) go through the same XI weights.
     """
     if squad["player_id"].n_unique() != squad.height:
         raise ValueError("squad has duplicate player ids")
@@ -247,6 +286,7 @@ def simulate_squad(
     k = len(ids)
     gws = list(range(gw_from, gw_to + 1))
     pts = np.zeros((len(gws), k, n_sims))
+    bonus = np.zeros((len(gws), k, n_sims))
     mins = np.zeros((len(gws), k, n_sims))
     for sim in sims:
         if sim.player_id not in index:
@@ -257,6 +297,7 @@ def simulate_squad(
             if not gw_from <= gw <= gw_to:
                 raise ValueError(f"player {sim.player_id}: GW {gw} outside [{gw_from}, {gw_to}]")
             pts[gw - gw_from, index[sim.player_id]] = sim.points[j]
+            bonus[gw - gw_from, index[sim.player_id]] = sim.bonus[j]
             mins[gw - gw_from, index[sim.player_id]] = sim.minutes[j]
 
     exp = (
@@ -271,26 +312,29 @@ def simulate_squad(
     for g, gw in enumerate(gws):
         x = np.array([exp_by.get((pid, gw), 0.0) for pid in ids])
         lineup = pick_lineup(positions, x, ids, formation)
+        w = xi_weights(mins[g], positions, lineup, formation)
+        w0 = xi_weights(mins[g], positions, lineup, formation, autosubs=False)
         out.append(
             SquadGW(
                 gw=gw,
                 player_ids=ids,
                 lineup=lineup,
                 xpts=x,
-                points=xi_points(pts[g], mins[g], positions, lineup, formation),
-                points_no_autosubs=xi_points(
-                    pts[g], mins[g], positions, lineup, formation, autosubs=False
-                ),
+                points=(w * pts[g]).sum(axis=0),
+                points_no_autosubs=(w0 * pts[g]).sum(axis=0),
+                bonus=(w * bonus[g]).sum(axis=0),
+                bonus_no_autosubs=(w0 * bonus[g]).sum(axis=0),
             )
         )
     return SquadSim(gw_from, gw_to, out)
 
 
-def squad_windows(result: SquadSim) -> list[tuple[int, int, np.ndarray]]:
-    """(gw_from, gw_to, points) per GW, then the horizon (omitted for a one-GW horizon)."""
-    windows = [(g.gw, g.gw, g.points) for g in result.gws]
+def squad_windows(result: SquadSim) -> list[tuple[int, int, np.ndarray, np.ndarray]]:
+    """(gw_from, gw_to, XI event points, XI expected bonus) per GW, then the horizon (omitted
+    for a one-GW horizon)."""
+    windows = [(g.gw, g.gw, g.points, g.bonus) for g in result.gws]
     if result.gw_from != result.gw_to:
-        windows.append((result.gw_from, result.gw_to, result.horizon_points))
+        windows.append((result.gw_from, result.gw_to, result.horizon_points, result.horizon_bonus))
     return windows
 
 
@@ -301,12 +345,12 @@ def summarise_squad(
     rows: list[dict[str, Any]] = []
     hist: list[pl.DataFrame] = []
     subject = f"{team_id}:{plan_id}"
-    for lo_gw, hi_gw, points in squad_windows(result):
-        if points.shape != (n_sims,):
+    for lo_gw, hi_gw, points, bonus in squad_windows(result):
+        if points.shape != (n_sims,) or bonus.shape != (n_sims,):
             raise ValueError(f"window {lo_gw}-{hi_gw}: {points.shape} points, not ({n_sims},)")
         ints = integer_points(points)
         q = np.quantile(ints, QUANTILES, method="inverted_cdf")
-        mean = float(points.mean())
+        mean = float(points.mean() + bonus.mean())
         rows.append(
             {
                 "team_id": team_id,

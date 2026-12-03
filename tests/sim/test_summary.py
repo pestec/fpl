@@ -12,7 +12,6 @@ from fpl_intel.sim import summary
 from fpl_intel.transform.gold.schemas import SIM_HIST, SIM_PLAYER, validate
 from tests.sim.conftest import config, proj_row, projections, rates
 
-
 CAPTAIN = summary.captain_multiplier(load_rules())
 
 
@@ -43,7 +42,7 @@ def test_integer_points_keeps_ints_and_floors_float_input() -> None:
 
 def test_captain_multiplier_comes_from_rules_yaml() -> None:
     rules = load_rules()
-    assert CAPTAIN == rules["squad"]["captain_multiplier"]
+    assert rules["squad"]["captain_multiplier"] == CAPTAIN
     rules["squad"]["captain_multiplier"] = 3
     assert summary.captain_multiplier(rules) == 3.0
 
