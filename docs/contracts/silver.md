@@ -1,6 +1,6 @@
 # Contract — Silver layer
 
-Owner: backend-engineer · Phase 1 · Status: **v1.1b (2026-12-02)** — see §4 changelog
+Owner: backend-engineer · Phase 1 · Status: **v1.1c (2026-12-03)** — see §4 changelog
 Consumers: phase 2 models (`models/`, `sim/`), phase 3 optimisers/analysis, grading.
 
 ## 0. General rules
@@ -234,5 +234,9 @@ player_id ∈ players.
   includes unfinished matches (filter `fixture_finished`); missing element-summary / entry bronze
   raises; `my_squad` initial `purchase_gw = started_event`, Free Hit GWs from chips and every picks
   file, current club from `players.team_id`.
+- **v1.1c (2026-12-03)** — phase 2 T0c, QA PASS: `fixtures` expects `n_teams // 2` fixtures per GW
+  (n from the `teams` table) instead of a literal 10; blank/double rule unchanged. The atomic silver
+  swap keeps a pre-existing `silver/.gitkeep` (not part of the manifest or fingerprints). Per-team
+  silver (PKs with `team_id`, `entries`) follows in v1.2 with T0b.
 - **v1.1a (2026-12-02)** — `top100_picks` entry-count check follows bronze v1.3 standings
   de-duplication: entries per gw = distinct entry ids in the run's standings, capped at `top_n`.

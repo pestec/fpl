@@ -17,6 +17,23 @@ Template:
 
 ---
 
+## 2026-12-03 — Phase 2 — T0a merged (team-id resolver + multi-team ingest)
+- Branch / commits: `worktree-agent-a2f836d8203f688d5` (1a77757 merge of preserved WIP 7b35d73,
+  666fd7e defer silver edits to T0b, 84abd10) → merged to main as 2be797c.
+- Agent(s): backend-engineer (build; first launch could not reach the old worktree, re-launched),
+  qa-reviewer (PASS).
+- What changed: `paths.team_id()`/`parse_team_ids` (CLI > env > config, `team_id_max`); old readers in
+  `fpl_api`, `_entry`, `data_access` replaced; ingest `--team` list, new `team` mode, 404 handling,
+  manifest v2 `team_ids`, `teams_in_bronze()`/`team_files()`; Makefile `ingest`/`ingest-team TEAM=`;
+  fictional team 99000001 fixtures + generator; 17 new tests.
+- Evidence: `make test` 280 passed, 1 skipped on main after merge; `make lint` green. QA also ran the
+  suite on main+branch before merge (280 passed); confirmed GET-only, append-only, fictional fixtures.
+- Contract: bronze v1.4 folded in (`docs/contracts/bronze.md` §8); silver v1.1c for T0c.
+- Open (non-blocking): no test for a non-404 failure on `entry/{id}/` (team is not skipped; arguably
+  right); `data_access` honours `FPL_TEAM_ID` and fails unclearly for a team without recorded
+  fixtures; exit 2 shared by "incomplete" and "unknown team" (kept; stderr names the team).
+- Next: T0b (silver per team), recovering the deferred silver edits from 7b35d73.
+
 ## 2026-12-03 — Phase 2 — T0c merged (phase-1 findings: .gitkeep, fixtures per GW)
 - Branch / commits: `worktree-agent-a28df623a09ac1308` (7d59ffd) → merged to main as dd3ca3a.
 - Agent(s): backend-engineer (build), qa-reviewer (PASS).

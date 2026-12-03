@@ -1,6 +1,6 @@
 # Contract — Bronze layer (FPL API)
 
-Owner: backend-engineer · Phase 1 · Status: **v1.3 (2026-12-02)** — see §8 changelog
+Owner: backend-engineer · Phase 1 · Status: **v1.4 (2026-12-03)** — see §8 changelog (v1.4 = multi-team; it overrides §3–§5 where they differ)
 Consumers: `transform/silver/*`, gate tests, ops-runner.
 
 ## 1. Settings: `config/sources.yaml` (new, created in T1)
@@ -198,3 +198,21 @@ data/bronze/fpl/{gw:02d}/{run_ts}/
   the select-by-file rule; same-second runs collide; `attempts=1` for non-2xx; supplied client
   settings take precedence; injected `now` drives all timestamps; malformed-body handling; standings
   de-duplication and page cap; CLI exit codes 0/2/1/3; private leagues' `admin_entry` scrubbed to 0.
+- **v1.4 (2026-12-03)** — phase 2 T0a, multi-team (`docs/design/multi-team-plan.md` §4–§5), QA PASS:
+  - **Team id resolver** `fpl_intel.paths.team_id(cli=None)`: `--team` > env `FPL_TEAM_ID` >
+    `config/team.yaml: team_id`; positive int ≤ `config/team.yaml: team_id_max` (100000000); blank =
+    unset; an invalid higher-priority value raises (never falls through). `parse_team_ids("a,b")`
+    de-duplicates keeping order; empty items raise. All ids validated before any request.
+  - **Manifest `schema_version: 2`**: adds `team_ids: [int]`; `team_id` kept = `team_ids[0]` (or null).
+    Readers treat a v1 manifest as `team_ids = [team_id]` (or `[]` if null); `RunInfo.team_ids`.
+  - **Modes**: `full` = bootstrap + shared data + default team + `--team` ids; new `team` = bootstrap +
+    `entry/{id}/…` only (no fixtures, no shared data); `daily` takes no teams (`--team` is an error).
+    `bootstrap-static` is always fetched (it gives the gw folder).
+  - **Unknown team**: HTTP 404 on `entry/{id}/` → `errors` entry `HTTP 404`, that team's other
+    endpoints skipped, nothing stored for it, `complete: false`, CLI exit 2 naming the team on stderr.
+    Other failures on `entry/{id}/` (5xx, timeout) do not skip the team.
+  - **Helpers**: `team_files()`; `teams_in_bronze()` = ids with a stored `entry/{id}/history.json`,
+    ascending.
+  - **Make**: `make ingest [TEAM=a,b]`, `make ingest-team TEAM=a,b`.
+  - **Fixtures**: fictional second team `tests/fixtures/fpl/api/entry/99000001/` (generator
+    `tests/fixtures/fpl/make_synthetic_team.py`); no personal fields.

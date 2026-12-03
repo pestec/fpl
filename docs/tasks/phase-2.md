@@ -176,4 +176,6 @@ fixtures count derived from teams.
 - T0a re-launch: agents are worktree-isolated and cannot commit in another agent's worktree, so
   tech-lead committed the partial work unchanged as WIP 7b35d73 on `worktree-agent-ac4ed4eb6f1505110`
   (no content edits). T0a now runs in its own worktree from `main` and merges that branch first.
+- T0c merged (dd3ca3a), T0a merged (2be797c). Worktrees removed. Next: T0b; silver edits to recover
+  from 7b35d73 (`git show 7b35d73 -- src/fpl_intel/transform`).
 - C2, T1–T5: not started.
