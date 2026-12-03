@@ -28,6 +28,7 @@ from typing import Any
 
 import polars as pl
 
+from fpl_intel.models.config import load_rules
 from fpl_intel.models.player_points._common import (
     finished_matches,
     in_window,
@@ -49,17 +50,40 @@ def minutes_params(params: Mapping[str, Any] | None = None) -> dict[str, Any]:
     return {"window_gws": positive_int(p["window_gws"], "minutes.window_gws")}
 
 
-def minutes_profile(
+def long_play_minutes(rules: Mapping[str, Any] | None = None) -> int:
+    """The 60-minute boundary: `rules.yaml scoring_thresholds.long_play_minutes`."""
+    r = load_rules() if rules is None else rules
+    return positive_int(
+        r["scoring_thresholds"]["long_play_minutes"], "scoring_thresholds.long_play_minutes"
+    )
+
+
+def window_matches(
     player_gw: pl.DataFrame, as_of_gw: int, params: Mapping[str, Any] | None = None
 ) -> pl.DataFrame:
-    """Per player with at least one match in the window: `MINUTES_COLS`, sorted by player_id."""
+    """The player's finished matches in the minutes window (as-of cutoff applied)."""
     p = minutes_params(params)
-    m = finished_matches(player_gw, as_of_gw).filter(in_window(as_of_gw, p["window_gws"]))
+    return finished_matches(player_gw, as_of_gw).filter(in_window(as_of_gw, p["window_gws"]))
+
+
+def minutes_profile(
+    player_gw: pl.DataFrame,
+    as_of_gw: int,
+    params: Mapping[str, Any] | None = None,
+    rules: Mapping[str, Any] | None = None,
+) -> pl.DataFrame:
+    """Per player with at least one match in the window: `MINUTES_COLS`, sorted by player_id.
+
+    The 60 / 1-59 boundary is `long_play_minutes` from `rules` (loads `config/rules.yaml` when
+    None).
+    """
+    m = window_matches(player_gw, as_of_gw, params)
+    long_play = long_play_minutes(rules)
     mins = pl.col("minutes")
     out = m.group_by("player_id").agg(
         pl.len().alias("matches_window"),
-        (mins >= 60).mean().alias("p60"),
-        ((mins >= 1) & (mins < 60)).mean().alias("p1_59"),
+        (mins >= long_play).mean().alias("p60"),
+        ((mins >= 1) & (mins < long_play)).mean().alias("p1_59"),
         mins.cast(pl.Float64).mean().alias("mins_mean"),
     )
     return out.select([pl.col(c).cast(t) for c, t in MINUTES_COLS.items()]).sort("player_id")

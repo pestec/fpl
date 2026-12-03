@@ -20,15 +20,18 @@ Next GW (``gw == target_gw``)::
     p0 = chance_of_playing_next_round / 100   if FPL gives a chance
        = status_prob[status]                  otherwise (a=1, d=0.5, i/s/u/n=0)
 
-Later GWs, ``k = gw - target_gw >= 1`` GWs after the next one (FPL gives no chance for them)::
+Later GWs, ``k = gw - target_gw >= 1`` GWs after the next one (FPL gives no chance for them),
+with ``R = recovery_gws[status]`` (one value per status)::
 
-    p(k) = p0 + (1 - p0) * min(1, k / recovery_gws)    # linear recovery to 1.0
-    p(k) = p0                                          # status in no_recovery (u: left the club)
+    p(k) = p0 + (1 - p0) * min(1, k / R)    # linear recovery to 1.0
+    p(k) = p0                               # status in no_recovery (u: left the club)
 
-So a doubtful 75 % player is 0.75 next GW and fully available `recovery_gws` GWs later; an
-injured/suspended 0 % player comes back linearly; a player who left stays at 0. `recovery_gws = 0`
-means "next-GW flag only". News-based return dates (`news`) are not parsed: the `news-extract`
-skill is the place for that, with a source link.
+So a doubtful 75 % player (R = 3) is 0.75 next GW and fully available 3 GWs later; an injured
+0 % player comes back linearly; a suspended player (``s``, R = 1: FPL's usual one-match ban) is 0
+next GW and 1.0 the GW after; a player who left stays at 0. ``R = 0`` means "next-GW flag only".
+A longer ban (3-match red, 10 yellows) cannot be told apart from the status alone. News-based
+return dates (`news`) are not parsed: the `news-extract` skill is the place for that, with a
+source link.
 """
 
 from __future__ import annotations
@@ -70,11 +73,21 @@ def availability_params(params: Mapping[str, Any] | None = None) -> dict[str, An
     unknown = sorted(set(no_recovery) - set(status_prob))
     if unknown:
         raise ValueError(f"availability.no_recovery has statuses not in status_prob: {unknown}")
-    return {
-        "status_prob": status_prob,
-        "recovery_gws": positive_int(p["recovery_gws"], "availability.recovery_gws", minimum=0),
-        "no_recovery": no_recovery,
+    if not isinstance(p["recovery_gws"], Mapping):
+        raise ValueError(
+            f"availability.recovery_gws must map status -> GWs, got {p['recovery_gws']!r}"
+        )
+    recovery = {
+        str(k): positive_int(v, f"availability.recovery_gws.{k}", minimum=0)
+        for k, v in p["recovery_gws"].items()
     }
+    need = set(status_prob) - set(no_recovery)
+    if set(recovery) != need:
+        raise ValueError(
+            "availability.recovery_gws needs exactly the statuses of status_prob not in "
+            f"no_recovery {sorted(need)}, got {sorted(recovery)}"
+        )
+    return {"status_prob": status_prob, "recovery_gws": recovery, "no_recovery": no_recovery}
 
 
 def availability_snapshot(
@@ -147,15 +160,18 @@ def p_available(
     p0 = next_gw_prob(
         pl.col("status"), pl.col("chance_of_playing_next_round"), p["status_prob"]
     ).alias("p0")
-    later = recovered_prob(pl.col("p0"), gw - target_gw, p["recovery_gws"])
+    # no_recovery statuses keep p0; every other status recovers over its own number of GWs
+    later = pl.col("p0")
+    for status, gws in sorted(p["recovery_gws"].items()):
+        later = (
+            pl.when(pl.col("status") == status)
+            .then(recovered_prob(pl.col("p0"), gw - target_gw, gws))
+            .otherwise(later)
+        )
     return (
         players_snapshot.select(pl.col("player_id").cast(pl.Int32), "status", p0)
         .with_columns(
-            pl.when(pl.col("status").is_in(p["no_recovery"]))
-            .then(pl.col("p0"))
-            .otherwise(later)
-            .clip(0.0, 1.0)
-            .alias("p_available"),
+            later.clip(0.0, 1.0).alias("p_available"),
             pl.lit(gw, dtype=pl.Int32).alias("gw"),
         )
         .select("player_id", "gw", "p_available")

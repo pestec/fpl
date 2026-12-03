@@ -16,11 +16,17 @@ import yaml
 from fpl_intel.paths import CONFIG_DIR
 
 PARAMS_PATH = CONFIG_DIR / "params.yaml"
+RULES_PATH = CONFIG_DIR / "rules.yaml"
 
 
 def load_params(path: Path | None = None) -> dict[str, Any]:
     """Parsed `config/params.yaml` (or `path`)."""
     return yaml.safe_load((path or PARAMS_PATH).read_text(encoding="utf-8"))
+
+
+def load_rules(path: Path | None = None) -> dict[str, Any]:
+    """Parsed `config/rules.yaml` (or `path`): game rules and scoring."""
+    return yaml.safe_load((path or RULES_PATH).read_text(encoding="utf-8"))
 
 
 def section(params: Mapping[str, Any] | None, name: str) -> Mapping[str, Any]:

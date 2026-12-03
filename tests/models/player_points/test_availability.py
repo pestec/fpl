@@ -90,7 +90,8 @@ def test_next_gw_uses_chance_then_status() -> None:
 
 
 def test_later_gws_recover_linearly_except_no_recovery_statuses() -> None:
-    # recovery_gws = 2: one GW after the next is halfway back, two GWs after is fully back.
+    # recovery_gws 2 (a, d, i, n): one GW after the next is halfway back, two GWs after is fully
+    # back; s (suspended) has recovery 1: a one-match ban is 0 next GW and 1.0 the GW after.
     assert probs(6) == pytest.approx(
         {
             1: 1.0,
@@ -100,7 +101,7 @@ def test_later_gws_recover_linearly_except_no_recovery_statuses() -> None:
             5: 0.875,
             6: 0.7,
             7: 0.5,
-            8: 0.5,
+            8: 1.0,
             9: 0.0,
             10: 0.5,
             11: 0.5,
@@ -112,14 +113,32 @@ def test_later_gws_recover_linearly_except_no_recovery_statuses() -> None:
     assert all(v == pytest.approx(1.0) for k, v in later.items() if k != 9)
 
 
+def test_one_match_ban_with_config_params() -> None:
+    cfg = load_params()
+    assert cfg["availability"]["recovery_gws"]["s"] == 1
+    assert probs(5, p=cfg)[8] == 0.0
+    assert probs(6, p=cfg)[8] == pytest.approx(1.0)
+    assert probs(6, p=cfg)[7] == pytest.approx(1 / 3)  # injured: back over 3 GWs (config)
+
+
+def recovery(**over) -> dict:
+    return {"a": 2, "d": 2, "i": 2, "s": 1, "n": 2, **over}
+
+
 def test_recovery_constant_comes_from_params() -> None:
-    slow = params(availability={"recovery_gws": 4})
+    slow = params(availability={"recovery_gws": recovery(i=4)})
     assert probs(6, p=slow)[7] == pytest.approx(0.25)
     assert probs(8, p=slow)[7] == pytest.approx(0.75)
-    instant = params(availability={"recovery_gws": 0})
+    assert probs(6, p=slow)[11] == pytest.approx(0.25)  # i with no chance given
+    assert probs(6, p=slow)[10] == pytest.approx(0.5)  # n keeps its own value
+    instant = params(availability={"recovery_gws": recovery(i=0)})
     assert probs(6, p=instant)[7] == pytest.approx(1.0)
     assert probs(5, p=instant)[7] == 0.0
-    stuck = params(availability={"no_recovery": ["u", "i"]})
+    long_ban = params(availability={"recovery_gws": recovery(s=3)})
+    assert probs(6, p=long_ban)[8] == pytest.approx(1 / 3)
+    stuck = params(
+        availability={"no_recovery": ["u", "i"], "recovery_gws": {"a": 2, "d": 2, "s": 1, "n": 2}}
+    )
     assert probs(9, p=stuck)[7] == 0.0
     assert probs(9, p=stuck)[8] == pytest.approx(1.0)
 
@@ -136,8 +155,11 @@ def test_p_available_rejects_bad_inputs() -> None:
 @pytest.mark.parametrize(
     "over",
     [
-        {"recovery_gws": -1},
-        {"recovery_gws": 1.5},
+        {"recovery_gws": 2},  # one value for every status: no longer accepted
+        {"recovery_gws": recovery(i=-1)},
+        {"recovery_gws": recovery(i=1.5)},
+        {"recovery_gws": {"a": 2, "d": 2, "i": 2, "s": 1}},  # n missing
+        {"recovery_gws": recovery(u=1)},  # u is in no_recovery
         {"no_recovery": ["z"]},
         {"status_prob": {"a": 1.2, "d": 0.5, "i": 0, "s": 0, "u": 0, "n": 0}},
     ],

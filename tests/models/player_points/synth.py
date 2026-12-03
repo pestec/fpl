@@ -25,7 +25,7 @@ def params(**sections) -> dict:
         "minutes": {"window_gws": 2},
         "availability": {
             "status_prob": {"a": 1.0, "d": 0.4, "i": 0.0, "s": 0.0, "u": 0.0, "n": 0.0},
-            "recovery_gws": 2,
+            "recovery_gws": {"a": 2, "d": 2, "i": 2, "s": 1, "n": 2},
             "no_recovery": ["u"],
         },
     }
