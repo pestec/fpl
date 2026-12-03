@@ -1,0 +1,41 @@
+{
+ "as_of_gw": 12,
+ "bootstrap": "fpl/13/20261203T092424Z/bootstrap-static.json",
+ "bytes": {
+  "fixtures.parquet": 1309,
+  "game_config.json": 1414,
+  "gameweeks.parquet": 756,
+  "my_squad.parquet": 1283,
+  "player_gw.parquet": 10746,
+  "players.parquet": 3143,
+  "prices_daily.parquet": 2255,
+  "team_gw.parquet": 4794,
+  "teams.parquet": 1182
+ },
+ "generated_by": "tests/fixtures/make_gw13_extract.py",
+ "reference": "tests/fixtures/reference/gw13.yaml",
+ "rows": {
+  "fixtures": 10,
+  "gameweeks": 1,
+  "my_squad": 15,
+  "player_gw": 449,
+  "players": 177,
+  "prices_daily": 16,
+  "team_gw": 240,
+  "teams": 20
+ },
+ "source_silver_built_at": "2026-12-03T09:32:14Z",
+ "source_silver_tables": {
+  "fixtures": "9d2a4850dff2896d04e32b675d587f8e1b72f48397da2c5a0ab690dbd545e6ef",
+  "gameweeks": "ea8e4c143bd938b43811c35517ce88cbf716cd7364ecad804709e7dae07dec29",
+  "my_squad": "35904187f76143eeb7dcdb6fff92c540d1ef19e95df89e63b5d406e1f2fdb1e9",
+  "player_gw": "b1feb461245fd9de1920e4e5d7ecde2463326132362f4be5f56e06c187072c82",
+  "players": "fec8dae5f97c896d76cd518a66330ecf7fe62ced1a2e08ee0d46e1646b5dc476",
+  "prices_daily": "cf32fa3f8a7adc5d4b7ed8cca4b294d2a43d5c96dd998f8ae1e602a4bc798376",
+  "team_gw": "12e68905347b865e8c3f159456d70a1f561adf260474f0f5402b9d9dea31b8ca",
+  "teams": "69261f9b09ba6aa2058d2956f969a80a60871e503a856ad832c42688af51620f"
+ },
+ "target_gw": 13,
+ "team_id": 312597,
+ "total_bytes": 26882
+}
