@@ -17,6 +17,21 @@ Template:
 
 ---
 
+## 2026-12-03 — Phase 2 — T4b merged (squad simulation)
+- Branch / commits: `worktree-agent-abf529c1cbe73acdd` (baaaf98, f90a75f) → merged to main (this
+  entry's parent merge). Agent(s): quant-researcher (first attempt cut off by the spend limit with
+  nothing saved; relaunched), qa-reviewer (PASS).
+- What changed: `sim/squad.py` (formations from rules, best XI by xpts, bench order, autosubs,
+  captain/vice), `sim/pipeline.py:sim_squad(run)` (draws regenerated from the projection run, equal to
+  `sim_player` exactly), `config/rules.yaml squad.captain_multiplier: 2` (changes inputs_hash).
+- Evidence: `make test` 598 passed, 1 skipped on main after merge; lint green. Live GW13 (scratch
+  copy): `make sim GW=13` 5.6 s end to end; XI mean **65.7** (no autosub effect) vs ~58 reference;
+  p10/p50/p90 48/64/82; captain Tavernier, vice Van Hecke. The gap is in projections (XI xpts +
+  captain = 65.3); bonus in that XI ≈ 10 points, consistent with T2e's "no bonus" finding.
+- Open (non-blocking): `summary.py` captain histogram uses literal 2.0 (should read the rules key);
+  autosubs never trigger on live GW13 because regular starters have p60 = 1.0 (minutes model).
+- Waiting on owner: bonus definition, gate tolerance per player vs average, attack-share denominator.
+
 ## 2026-12-03 — Phase 2 — T2e diagnosis of the GW13 gap (analysis only, no code change)
 - Agent(s): quant-researcher (analysis; scripts and notes in the session scratchpad `t2e/`).
 - Method: per-player component breakdown + 15 alternative definitions re-simulated (200k sims each)
