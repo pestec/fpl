@@ -22,8 +22,8 @@ player's fixtures):
 - **Assists** likewise with ``xa_share * assist_rate``; the rate is league assists / team goals
   measured from silver (``fpl_intel.models.player_points.attack.assist_rate``, the same value the
   projections' ``exp_assists`` use).
-- **Clean sheet** = ``N_against == 0`` with 60+ minutes; **goals conceded** = each goal against
-  counts with probability ``minutes / 90``.
+- **Clean sheet** = ``N_against == 0`` with ``scoring_thresholds.clean_sheet_minutes``+ minutes;
+  **goals conceded** = each goal against counts with probability ``minutes / 90``.
 - **Saves** ``~ Poisson(saves_per90 * minutes / 90)``; **DC** ``~ Bernoulli(min(dc_prob * minutes /
   90, 1))``; **bonus** = ``bonus_per90 * minutes / 90`` (expected value per minute, PLAN).
 - **Cards** per appearance: ``Bernoulli(yellow_prob)``, ``Bernoulli(red_prob)``. A yellow in a club
@@ -31,8 +31,11 @@ player's fixtures):
   ``yellow_ban_threshold`` bans the player for the club's next ``yellow_ban_matches`` matches. Reds
   only score (no red ban in rules.yaml).
 
-Points per event come from a ``scoring`` mapping (`config/rules.yaml: scoring` once it exists, see
-``SCORING_LAYOUT``). A sim's points are integer event points plus the fractional bonus expected
+Points per event and the thresholds come from `config/rules.yaml` (`scoring`, verbatim FPL
+``game_config.scoring``, and `scoring_thresholds`) read by
+``fpl_intel.models.scoring.load_scoring``, the loader the projections use, so the simulator and
+``gold.projections`` score with one table. The 60+ minutes bucket is ``long_play_minutes``.
+A sim's points are integer event points plus the fractional bonus expected
 value; distribution statistics use ``floor`` of that (see ``fpl_intel.sim.summary``).
 
 Random streams (§9 keyed streams): ``SeedSequence`` treats trailing zero words as absent
@@ -53,9 +56,12 @@ from typing import Any
 import numpy as np
 import polars as pl
 
+from fpl_intel.models.scoring import Scoring, load_scoring
+
 log = logging.getLogger("fpl_intel.sim")
 
-MODEL_VERSION = "0.1.0"
+# 0.1.1 (T2d): scoring read from rules.yaml `scoring` + `scoring_thresholds` (same numbers)
+MODEL_VERSION = "0.1.1"
 
 MATCH_MINUTES = 90.0  # length of a match: the per-90 rates' unit
 POSITIONS = ("GKP", "DEF", "MID", "FWD")
@@ -74,19 +80,6 @@ EVENTS = (
     "red",
     "banned",
 )
-
-# The `scoring` mapping the simulator reads (keys; values may be a number or a per-position map).
-SCORING_LAYOUT = {
-    "appearance": {"minutes_threshold": "int", "short": "1-59 min", "long": "60+ min"},
-    "goal": "per position",
-    "assist": "number or per position",
-    "clean_sheet": "per position (needs minutes_threshold)",
-    "goals_conceded": {"per": "int", "points": "per position, per `per` goals"},
-    "saves": {"per": "int", "points": "number or per position, per `per` saves"},
-    "defensive_contribution": "number or per position",
-    "yellow_card": "number",
-    "red_card": "number",
-}
 
 PROJECTION_COLUMNS = (
     "player_id",
@@ -115,60 +108,49 @@ RATES_COLUMNS = ("fixture_id", "gw", "club_id", "is_home", "goals_for_rate", "go
 
 @dataclass(frozen=True)
 class PositionScoring:
-    """Points per event for one position (from the `scoring` mapping)."""
+    """Points per event and thresholds for one position (names as in `rules.yaml: scoring`)."""
 
-    minutes_threshold: int
-    appearance_short: float
-    appearance_long: float
-    goal: float
-    assist: float
-    clean_sheet: float
-    goals_conceded_per: int
+    long_play_minutes: int
+    clean_sheet_minutes: int
+    long_play: float
+    short_play: float
+    goals_scored: float
+    assists: float
+    clean_sheets: float
+    goals_conceded_per_point: int
     goals_conceded: float
-    saves_per: int
+    saves_per_point: int
     saves: float
     defensive_contribution: float
-    yellow_card: float
-    red_card: float
+    yellow_cards: float
+    red_cards: float
 
 
-def _for_position(value: Any, position: str, key: str) -> float:
-    if isinstance(value, Mapping):
-        if position not in value:
-            raise KeyError(f"scoring.{key} has no value for position {position}")
-        return float(value[position])
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        raise TypeError(f"scoring.{key} must be a number or a per-position map, got {value!r}")
-    return float(value)
-
-
-def position_scoring(scoring: Mapping[str, Any], position: str) -> PositionScoring:
-    """The points table for `position` from a `scoring` mapping (layout: `SCORING_LAYOUT`)."""
+def position_scoring(scoring: Scoring, position: str) -> PositionScoring:
+    """The points table for `position` from `models.scoring.load_scoring(rules, params)`."""
     if position not in POSITIONS:
         raise ValueError(f"unknown position {position!r}")
-    missing = [k for k in SCORING_LAYOUT if k not in scoring]
-    if missing:
-        raise KeyError(f"scoring is missing {missing}")
-    app, gc, sv = scoring["appearance"], scoring["goals_conceded"], scoring["saves"]
-    threshold, gc_per, sv_per = int(app["minutes_threshold"]), int(gc["per"]), int(sv["per"])
-    if not 1 < threshold <= MATCH_MINUTES or gc_per < 1 or sv_per < 1:
-        raise ValueError("scoring: minutes_threshold must be in (1, 90]; per values >= 1")
+    for name, minutes in (
+        ("long_play_minutes", scoring.long_play_minutes),
+        ("clean_sheet_minutes", scoring.clean_sheet_minutes),
+    ):
+        if not 1 < minutes <= MATCH_MINUTES:
+            raise ValueError(f"scoring_thresholds.{name} must be in (1, 90], got {minutes}")
     return PositionScoring(
-        minutes_threshold=threshold,
-        appearance_short=float(app["short"]),
-        appearance_long=float(app["long"]),
-        goal=_for_position(scoring["goal"], position, "goal"),
-        assist=_for_position(scoring["assist"], position, "assist"),
-        clean_sheet=_for_position(scoring["clean_sheet"], position, "clean_sheet"),
-        goals_conceded_per=gc_per,
-        goals_conceded=_for_position(gc["points"], position, "goals_conceded.points"),
-        saves_per=sv_per,
-        saves=_for_position(sv["points"], position, "saves.points"),
-        defensive_contribution=_for_position(
-            scoring["defensive_contribution"], position, "defensive_contribution"
-        ),
-        yellow_card=_for_position(scoring["yellow_card"], position, "yellow_card"),
-        red_card=_for_position(scoring["red_card"], position, "red_card"),
+        long_play_minutes=scoring.long_play_minutes,
+        clean_sheet_minutes=scoring.clean_sheet_minutes,
+        long_play=scoring.long_play,
+        short_play=scoring.short_play,
+        goals_scored=scoring.goals_scored[position],
+        assists=scoring.assists,
+        clean_sheets=scoring.clean_sheets[position],
+        goals_conceded_per_point=scoring.goals_conceded_per_point,
+        goals_conceded=scoring.goals_conceded[position],
+        saves_per_point=scoring.saves_per_point,
+        saves=scoring.saves,
+        defensive_contribution=scoring.defensive_contribution[position],
+        yellow_cards=scoring.yellow_cards,
+        red_cards=scoring.red_cards,
     )
 
 
@@ -195,7 +177,7 @@ class SimConfig:
     n_sims: int
     seed: int
     assist_rate: float
-    scoring: Mapping[str, Any]
+    scoring: Scoring
     cards: CardRules
     _by_position: dict[str, PositionScoring] = field(init=False, repr=False, compare=False)
 
@@ -218,18 +200,19 @@ def sim_config(
     seed: int,
     assist_rate: float,
     rules: Mapping[str, Any],
-    scoring: Mapping[str, Any] | None = None,
+    params: Mapping[str, Any] | None = None,
+    scoring: Scoring | None = None,
 ) -> SimConfig:
-    """`SimConfig` from the measured assist rate and rules (`cards`, `scoring`).
+    """`SimConfig` from the measured assist rate, rules (`cards`, `scoring`,
+    `scoring_thresholds`) and params (`defensive_contribution`, via `load_scoring`).
 
     `assist_rate` = `fpl_intel.models.player_points.attack.assist_rate` on the run's silver.
-
-    `scoring` overrides `rules["scoring"]`; with neither, raises `KeyError` (no default points).
+    `scoring` overrides the table loaded from `rules`; a rules mapping without `scoring` /
+    `scoring_thresholds` raises `KeyError` (no default points). `params=None` loads
+    `config/params.yaml`.
     """
     if scoring is None:
-        if "scoring" not in rules:
-            raise KeyError("config/rules.yaml has no `scoring` section; pass `scoring` explicitly")
-        scoring = rules["scoring"]
+        scoring = load_scoring(rules, params)
     return SimConfig(
         n_sims=int(n_sims),
         seed=int(seed),
@@ -403,18 +386,18 @@ def yellow_ban(
 
 def appearance_points(minutes: np.ndarray, pts: PositionScoring) -> np.ndarray:
     return np.where(
-        minutes >= pts.minutes_threshold,
-        pts.appearance_long,
-        np.where(minutes > 0, pts.appearance_short, 0.0),
+        minutes >= pts.long_play_minutes,
+        pts.long_play,
+        np.where(minutes > 0, pts.short_play, 0.0),
     )
 
 
 def goal_points(goals: np.ndarray, pts: PositionScoring) -> np.ndarray:
-    return goals * pts.goal
+    return goals * pts.goals_scored
 
 
 def assist_points(assists: np.ndarray, pts: PositionScoring) -> np.ndarray:
-    return assists * pts.assist
+    return assists * pts.assists
 
 
 def clean_sheet(minutes: np.ndarray, goals_against: np.ndarray, threshold: int) -> np.ndarray:
@@ -423,15 +406,15 @@ def clean_sheet(minutes: np.ndarray, goals_against: np.ndarray, threshold: int) 
 
 
 def clean_sheet_points(cs: np.ndarray, pts: PositionScoring) -> np.ndarray:
-    return cs * pts.clean_sheet
+    return cs * pts.clean_sheets
 
 
 def goals_conceded_points(conceded: np.ndarray, pts: PositionScoring) -> np.ndarray:
-    return (conceded // pts.goals_conceded_per) * pts.goals_conceded
+    return (conceded // pts.goals_conceded_per_point) * pts.goals_conceded
 
 
 def saves_points(saves: np.ndarray, pts: PositionScoring) -> np.ndarray:
-    return (saves // pts.saves_per) * pts.saves
+    return (saves // pts.saves_per_point) * pts.saves
 
 
 def dc_points(hit: np.ndarray, pts: PositionScoring) -> np.ndarray:
@@ -444,7 +427,7 @@ def bonus_points(minutes: np.ndarray, bonus_per90: float) -> np.ndarray:
 
 
 def card_points(yellow: np.ndarray, red: np.ndarray, pts: PositionScoring) -> np.ndarray:
-    return yellow * pts.yellow_card + red * pts.red_card
+    return yellow * pts.yellow_cards + red * pts.red_cards
 
 
 # --- per player ------------------------------------------------------------------------------
@@ -507,7 +490,7 @@ def simulate_player(
         p_avail, p60, p1_59 = float(r["p_available"]), float(r["p60"]), float(r["p1_59"])
         xmins = float(r["xmins"])
         cond_mean = xmins / p_avail if p_avail > 0 else 0.0
-        m_long, m_short = bucket_minutes(cond_mean, p60, p1_59, pts.minutes_threshold)
+        m_long, m_short = bucket_minutes(cond_mean, p60, p1_59, pts.long_play_minutes)
         u = rng["minutes"].random(n)
         banned = ban_left > 0
         ban_left = ban_left - banned
@@ -523,7 +506,7 @@ def simulate_player(
         yellow = draw_card(rng["yellow"], float(r["yellow_prob"]), minutes)
         red = draw_card(rng["red"], float(r["red_prob"]), minutes)
         conceded = draw_conceded(rng["conceded"], goals_against, minutes)
-        cs = clean_sheet(minutes, goals_against, pts.minutes_threshold)
+        cs = clean_sheet(minutes, goals_against, pts.clean_sheet_minutes)
 
         yellows, ban = yellow_ban(yellows, yellow, game_numbers[key], cfg.cards)
         ban_left = ban_left + ban

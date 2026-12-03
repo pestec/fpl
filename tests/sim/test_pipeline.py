@@ -2,33 +2,18 @@
 
 from __future__ import annotations
 
-import shutil
-
 import polars as pl
 import pytest
-import yaml
 
 from fpl_intel import paths
 from fpl_intel.sim import pipeline
 from fpl_intel.transform.gold import GoldError, read_gold, start_run
 from fpl_intel.transform.gold import registry as gold_registry
-from tests.sim.conftest import SCORING, proj_row, projections, rates
+from tests.sim.conftest import proj_row, projections, rates
 from tests.transform.gold.conftest import NOW, team_strength_frame, write_silver_stub
 
 N_SIMS = 300
 VERSIONS = {"team_strength": "t-test", "player_points": "p-test", **pipeline.MODEL_VERSIONS}
-
-
-@pytest.fixture
-def config_with_scoring(tmp_path, monkeypatch):
-    """A copy of config/ whose rules.yaml has the test scoring table (rules has none yet)."""
-    cfg = tmp_path / "config"
-    shutil.copytree(paths.CONFIG_DIR, cfg)
-    rules = yaml.safe_load((cfg / "rules.yaml").read_text(encoding="utf-8"))
-    rules["scoring"] = SCORING
-    (cfg / "rules.yaml").write_text(yaml.safe_dump(rules), encoding="utf-8")
-    monkeypatch.setattr(paths, "CONFIG_DIR", cfg)
-    return cfg
 
 
 def write_silver_goals(assists_per_gw: int = 3, goals_per_gw: int = 4) -> None:
@@ -50,7 +35,7 @@ def write_silver_goals(assists_per_gw: int = 3, goals_per_gw: int = 4) -> None:
 
 
 @pytest.fixture
-def gold_env(data_dir, config_with_scoring):
+def gold_env(data_dir):
     write_silver_stub()
     write_silver_goals()
     return data_dir
@@ -197,7 +182,7 @@ def test_assist_rate_is_measured_from_silver_with_the_projection_function(gold_e
     assert (b["mean"] <= a["mean"]).all() and (b["mean"] < a["mean"]).any()
 
 
-def test_missing_silver_goals_fail_loudly(data_dir, config_with_scoring) -> None:
+def test_missing_silver_goals_fail_loudly(data_dir) -> None:
     write_silver_stub()
     with pytest.raises(GoldError, match="player_gw"):
         pipeline.silver_assist_rate(12)

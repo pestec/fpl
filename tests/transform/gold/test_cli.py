@@ -44,8 +44,16 @@ def test_registry_targets_are_the_contract_steps() -> None:
     }
 
 
+@pytest.fixture
+def no_project_module(monkeypatch):
+    """`fpl_intel.models.pipeline` exists since T2d: point `project` at a module that does not."""
+    monkeypatch.setitem(registry.STEP_TARGETS, "project", ("fpl_intel.models.not_a_module", "x"))
+
+
 @pytest.mark.parametrize("command", ["project", "sim"])
-def test_stub_exits_nonzero_with_message_and_writes_nothing(command, silver_stub, capsys) -> None:
+def test_stub_exits_nonzero_with_message_and_writes_nothing(
+    command, silver_stub, capsys, no_project_module
+) -> None:
     assert cli.main([command]) == 2
     err = capsys.readouterr().err
     assert f"make {command}: not implemented yet - phase 2 (T2/T4)" in err
@@ -61,7 +69,7 @@ def test_sim_with_only_some_steps_writes_nothing(silver_stub, capsys, monkeypatc
     assert read_runs().height == 0
 
 
-def test_stub_message_without_silver(data_dir, capsys) -> None:
+def test_stub_message_without_silver(data_dir, capsys, no_project_module) -> None:
     assert cli.main(["project"]) == 2
     assert "not implemented yet - phase 2" in capsys.readouterr().err
 
