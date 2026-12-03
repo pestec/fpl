@@ -17,6 +17,26 @@ Template:
 
 ---
 
+## 2026-12-03 — Phase 2 — T5 merged (GW13 reproduction harness)
+- Branch / commits: `worktree-agent-ae69b36b8f8e7252c` (42abf12, 9087f31, 6413d86, aad3675),
+  merge on `main`. Worktree removed.
+- Agent(s): quant-researcher; qa-reviewer PASS (minor: tighten the extract size bound to ~100 KB;
+  extract script's default path should derive from the repo root).
+- What: `tests/fixtures/reference/gw13.yaml` (copy of `docs/reference/gw13.md`, test checks it against
+  the markdown); `tests/fixtures/gw13/` silver extract as of GW12, 26.9 KB, owner-approved, regenerated
+  by `tests/fixtures/make_gw13_extract.py`; `models/reference_check.py` + `make repro [SIMS SEED SETS]`
+  (in-memory run, no gold writes, `--set` overrides in memory only); 17 tests, player 5 % check xfail
+  pending the tolerance definition.
+- Evidence (6,000 sims, seed 13, champion params): fixture rates MAE 2.08 %, max 4.54 %, 20/20 within
+  5 %; player means MAE 12.27 %, 3/15 within 5 %; XI 65.63 vs 57.7. Extract table equals the live-silver
+  table exactly. What-ifs (report only): `bonus.scale=0` → player MAE 5.02 %, 9/15, XI 56.33;
+  `0.25` → 4.00 %, 10/15, XI 58.21. Same seed → identical output (QA diffed two runs).
+- Tests: `make test` 621 passed, 1 skipped, 2 xfailed; lint green.
+- Open: which squad the ~58 XI reference is for (silver `my_squad` = post Calafiori→Jacquet incl.
+  Bentley; the pre-transfer XI is ~1–1.4 pts lower). `make help` breaks under sh (pre-existing).
+- Owner decisions same day: bonus none; tolerance and attack-share denominator delegated to
+  quant-researcher (T6a backtest, T6b apply).
+
 ## 2026-12-03 — Phase 2 — T2f merged (bonus kept out of simulated distributions)
 - Branch / commits: `worktree-agent-ad493f5616d53fc8f` (15698c7, 560a8f5, 900cd45) → merged to main.
 - Agent(s): quant-researcher (build), qa-reviewer (PASS).
