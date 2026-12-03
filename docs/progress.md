@@ -17,6 +17,21 @@ Template:
 
 ---
 
+## 2026-12-03 — Phase 2 — T2d merged; first live GW13 run (gap found)
+- Branch / commits: `worktree-agent-a0f7d4950b0ad7ff9` (688093f, 7a2af4b; agent hit turn limit after
+  committing) → merged to main as bdf897e. Agent(s): quant-researcher, qa-reviewer (PASS), ops-runner.
+- What changed: `models/pipeline.py:project(run)` (scoring checks vs the bootstrap silver was built
+  from, then projections, availability, three gold tables); simulator reads `rules.yaml scoring` via
+  `models.scoring.load_scoring` (one source); sim MODEL_VERSION 0.1.1.
+- Evidence: `make test` 570 passed, 1 skipped on main; lint green. Live run on a scratch copy:
+  `make project GW=13` 2 s; projection run with 5,000 sims 6 s; same seed ⇒ identical frames
+  (bytes differ only by run_id); 675/677 players projected (2 not in the availability snapshot).
+- **Gap:** only 3 of 15 reference players within 5 % (Barnes, Jacquet, Rayan). Forwards/attacking
+  mids +22 % (Haaland, Evanilson, N.Jackson, Tavernier) with blank % far too low (Haaland 0 % vs 62 %);
+  GK/several DEF/MID +8–16 %. Gap is already in xpts, so it is in projection definitions. Leading
+  suspect: continuous expected bonus per minute (makes ≤2-point blanks impossible) and/or DC for
+  MID/FWD. T2e (analysis only, no param changes) and T4b (squad sim) running in parallel.
+
 ## 2026-12-03 — Phase 2 — T2b/T2c merged (points components, scoring, projections frame)
 - Branch / commits: `worktree-agent-a6538fce8fb03a310` (6ab01bd merge of T2b WIP 46519b6, 92f6f77,
   14754a4, 0492eb4, 7397f75) → merged to main as 2ab960e. Both worktrees removed.
