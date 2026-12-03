@@ -178,4 +178,9 @@ fixtures count derived from teams.
   (no content edits). T0a now runs in its own worktree from `main` and merges that branch first.
 - T0c merged (dd3ca3a), T0a merged (2be797c). Worktrees removed. Next: T0b; silver edits to recover
   from 7b35d73 (`git show 7b35d73 -- src/fpl_intel/transform`).
-- C2, T1–T5: not started.
+- T0b merged (df95fd4): **T0 complete.**
+- C2 drafted as `docs/contracts/gold-phase2.md` v0.1. To save a round trip, T1 (quant-researcher)
+  builds to it and reviews it in the same session; its sign-off/changes are recorded before T2. T3
+  (backend-engineer) runs in parallel. Gold package: `src/fpl_intel/gold/` (T3), models in
+  `src/fpl_intel/models/` (T1).
+- T2, T4, T5: not started.

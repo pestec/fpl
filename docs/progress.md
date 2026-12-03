@@ -17,6 +17,21 @@ Template:
 
 ---
 
+## 2026-12-03 — Phase 2 — T0b merged (silver per team) — T0 complete
+- Branch / commits: `worktree-agent-a66b364b415673e7b` (9baa1e9) → merged to main as df95fd4.
+- Agent(s): backend-engineer (build, recovered draft 7b35d73 via `git apply --3way`), qa-reviewer (PASS).
+- What changed: per-team `my_entry_gw`/`my_squad` keys and checks, new `entries`, team selection and
+  skip rule in `context.py`, `--team` on build + Makefile, `data_access` team argument +
+  `UnknownTeamError`; 11 new tests.
+- Evidence: `make test` 290 passed, 1 skipped on main after merge; `make lint` green. QA fixture build:
+  `my_entry_gw` 26 (13/team), `my_squad` 30 (15/team), `entries` 2; bronze picks path confirmed
+  (`entry/{id}/picks/{gw}.json`); `--team abc` exit 2, absent team exit 1 with nothing written.
+- Contract: silver v1.2 folded in.
+- Open (non-blocking): no negative test of a rule breach in a non-default team; no test for `--team abc`.
+  Naming: silver uses `team_id` for clubs (`teams`, `player_gw`, `team_gw`) and for entries
+  (`my_squad`, `my_entry_gw`, `entries`); gold uses `club_id` for clubs (gold contract §0).
+- Next: C2 draft written (`docs/contracts/gold-phase2.md` v0.1); T1 and T3 start in parallel.
+
 ## 2026-12-03 — Phase 2 — T0a merged (team-id resolver + multi-team ingest)
 - Branch / commits: `worktree-agent-a2f836d8203f688d5` (1a77757 merge of preserved WIP 7b35d73,
   666fd7e defer silver edits to T0b, 84abd10) → merged to main as 2be797c.
