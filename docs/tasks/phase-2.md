@@ -181,6 +181,6 @@ fixtures count derived from teams.
 - T0b merged (df95fd4): **T0 complete.**
 - C2 drafted as `docs/contracts/gold-phase2.md` v0.1. To save a round trip, T1 (quant-researcher)
   builds to it and reviews it in the same session; its sign-off/changes are recorded before T2. T3
-  (backend-engineer) runs in parallel. Gold package: `src/fpl_intel/gold/` (T3), models in
+  (backend-engineer) runs in parallel. Gold package: `src/fpl_intel/transform/gold/` (T3), models in
   `src/fpl_intel/models/` (T1).
 - T2, T4, T5: not started.

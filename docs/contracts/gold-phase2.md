@@ -35,7 +35,7 @@ Sources: `docs/design/migration-plan.md` §7.0–§7.2 (drafts, now fixed here),
     "params": parsed config/params.yaml, "rules": parsed config/rules.yaml,
     "team": parsed config/team.yaml minus team_id/team_id_max, "as_of_gw": int,
     "target_gw": int, "n_sims": int, "seed": int, "team_id": int|null}`.
-  Helper `fpl_intel.gold.provenance.inputs_hash(...)` (T3) is the only implementation.
+  Helper `fpl_intel.transform.gold.provenance.inputs_hash(...)` (T3) is the only implementation.
 
 ## 2. `gold.runs` — PK `run_id` — producer: T3 (backend-engineer)
 | column | dtype | note |
@@ -63,7 +63,7 @@ Sources: `docs/design/migration-plan.md` §7.0–§7.2 (drafts, now fixed here),
 | git_commit | Utf8 nullable | |
 | logged_at | Datetime UTC nullable | phase 4 |
 
-Writer API (T3, `src/fpl_intel/gold/`): `start_run(kind, target_gw, as_of_gw, team_id=None,
+Writer API (T3, `src/fpl_intel/transform/gold/`, per the CLAUDE.md medallion rule): `start_run(kind, target_gw, as_of_gw, team_id=None,
 projection_run_id=None) -> RunContext`; `RunContext.write(table, df)` validates columns/dtypes/PK
 against this contract (pandera or explicit checks), adds `run_id`/`inputs_hash`, writes to a temp
 partition; `RunContext.finish()` moves partitions into place and sets `status=complete`; an exception
