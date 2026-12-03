@@ -17,6 +17,20 @@ Template:
 
 ---
 
+## 2026-12-03 — Phase 2 — T2f merged (bonus kept out of simulated distributions)
+- Branch / commits: `worktree-agent-ad493f5616d53fc8f` (15698c7, 560a8f5, 900cd45) → merged to main.
+- Agent(s): quant-researcher (build), qa-reviewer (PASS).
+- What changed: per-sim points are whole event points; expected bonus tracked separately and added to
+  `sim_player.mean` / `sim_squad.xi_mean` only; quantiles, haul/blank and histograms from event
+  points; captain multiplier from `rules.yaml` everywhere; fractional event scoring refused; sim
+  MODEL_VERSION 0.2.0. Definition fix (T2e finding 1); no params change.
+- Evidence: `make test` 606 passed, 1 skipped on main after merge; lint green. QA: means identical to
+  10 decimals vs main on a synthetic 15-player case incl. a double GW. Live GW13 blank %: Haaland
+  0 → 61.5 (ref 62), Evanilson 4 → 52.4 (54), N.Jackson 10 → 52.9 (56), Tavernier 12 → 36.0 (37).
+  Team 312597 GW13 xi_mean 65.7 (unchanged), xi_p50 55.
+- Open (non-blocking): simulator bonus ignores `scoring.bonus` (= 1 today); still waiting on the
+  owner for bonus in the mean, gate tolerance, attack-share denominator.
+
 ## 2026-12-03 — Phase 2 — T4b merged (squad simulation)
 - Branch / commits: `worktree-agent-abf529c1cbe73acdd` (baaaf98, f90a75f) → merged to main (this
   entry's parent merge). Agent(s): quant-researcher (first attempt cut off by the spend limit with
