@@ -17,6 +17,34 @@ Template:
 
 ---
 
+## 2026-12-03 — Phase 2 — T6b merged (params v1, gate verdict)
+- Branch / commits: `worktree-agent-a111cb71f1bdfa472` (062e47c, 516ce54, 96724a1, 5f6926f, WIP
+  49f50bf preserved by tech-lead at the turn limit) + finisher `worktree-agent-a65d445ec61176bb0`
+  (0b84e6c, d247076), merged 5b2b12d. Worktrees removed.
+- Agent(s): quant-researcher ×2; qa-reviewer PASS.
+- What: `config/params.yaml` **version 1**: `bonus.scale: 0` (owner's reproduction decision; comment
+  states it is not a backtest win, with the T6a numbers), `player_attack.share_denominator:
+  team_strength` (neutral on the hold-out, GW13 reference MAE 5.02 → 4.01 %). `gate_verdict` in
+  `models/reference_check.py`, printed by `make repro`: each fixture rate ≤ 5 %; player mean MAPE ≤ 5 %;
+  per-player cap 5 % + (2·√2·se + 0.005)/ref (Monte Carlo noise of model and reference + reference
+  rounding; not fitted to any player); XI ≤ 5 %; defined at ≥ 6,000 sims; haul/blank reported in pp,
+  not gated.
+- Evidence (`make repro`, seed 13, 6,000 sims, params v1): fixtures 2.08 % / max 4.54 %, 20/20;
+  player MAPE 4.01 %, max 10.04 %, 10/15 within 5 %; XI 56.96 v 57.7 (−1.3 %); haul 1.1 pp, blank
+  3.0 pp mean abs diff. **GATE: FAIL** on Barnes (5.53 v 6.15, −10.0 %, cap 7.6 %) and Rogers (4.91 v
+  5.46, −10.0 %, cap 7.7 %), same on 5 seeds. Per-player se 0.029–0.055 pts.
+- Misses (report only): club rates, minutes and cs match the reference; the gap is each player's own
+  attack rate (Rogers' last-6 xA/90 0.058 vs season 0.143; both outscore their xG). Season-only or
+  recent-only blends fix one and break the other; full bonus breaks Haaland/N.Jackson (+23–26 %).
+  The reference likely used a different xG/xA source/window, a finishing term or player bonus.
+  Others > 5 % within cap: Haaland −6.4 %, Egan +6.5 % (minutes), Van Hecke −5.0 %.
+- Hold-out under v1 (champion baseline): MAE 2.013, RMSE 2.947, bias −0.615, slope 0.593; v0 better on
+  60+ squared error and top-20 (+0.321 [0.079, 0.550]): the known bonus trade-off.
+- Tests: `make test` 651 passed, 1 skipped, 1 xfailed (`test_reference_run_passes_the_gate`,
+  strict); lint green.
+- Follow-ups → T6c: extract size bound, extract script path, holdout docstring leaks, `make holdout`
+  UnicodeEncodeError on a cp1252 console, soften "~8 se" to "≥5 se" (QA arithmetic).
+
 ## 2026-12-03 — Phase 2 — T6a merged (hold-out backtest GW6–12)
 - Branch / commits: `worktree-agent-a07b338d1ebf39a30` (c423382, 6faae74), merged as 8160300.
   Worktree removed.
