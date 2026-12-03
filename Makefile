@@ -48,7 +48,7 @@ ingest-team:
 ingest-daily:
 	uv run python -m fpl_intel.ingest.fpl_api --mode daily
 build:
-	uv run python -m fpl_intel.transform.build
+	uv run python -m fpl_intel.transform.build $(if $(TEAM),--team $(TEAM))
 project:
 	$(error make project: not implemented yet - phase 2)
 sim:
