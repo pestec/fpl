@@ -17,6 +17,18 @@ Template:
 
 ---
 
+## 2026-12-03 — Phase 2 — T0c merged (phase-1 findings: .gitkeep, fixtures per GW)
+- Branch / commits: `worktree-agent-a28df623a09ac1308` (7d59ffd) → merged to main as dd3ca3a.
+- Agent(s): backend-engineer (build), qa-reviewer (PASS).
+- What changed: the atomic silver swap in `transform/build.py` keeps a pre-existing `silver/.gitkeep`
+  (copied into the temp dir before the rename; not in the manifest/fingerprints); `silver/fixtures.py`
+  expects `n_teams // 2` fixtures per GW instead of a literal 10 (blank/double rule unchanged).
+- Evidence: `make test` 263 passed, 1 skipped on main after merge; `make lint` green. QA checked the
+  restore path keeps `.gitkeep`; blank/double/triple tests already existed in `test_silver_core.py`.
+- Contract: silver v1.2 note — fixtures per GW derived from the teams table; swap preserves `.gitkeep`.
+- Open (non-blocking): `n // 2` only tested at 20 teams; no test of the failed-swap restore with
+  `.gitkeep`. Phase-1 findings (a) and (b) closed.
+
 ## 2026-12-03 — Owner decisions (multi-team wording, admin_entry history)
 - Agent(s): owner (decisions), tech-lead (recorded them).
 - M4 approved: the `docs/PLAN.md` wording from `docs/design/multi-team-plan.md` §14 is applied (scope =
