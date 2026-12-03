@@ -50,9 +50,9 @@ ingest-daily:
 build:
 	uv run python -m fpl_intel.transform.build $(if $(TEAM),--team $(TEAM))
 project:
-	$(error make project: not implemented yet - phase 2)
+	uv run python -m fpl_intel.transform.gold.cli project $(if $(GW),--gw $(GW))
 sim:
-	$(error make sim: not implemented yet - phase 2)
+	uv run python -m fpl_intel.transform.gold.cli sim $(if $(GW),--gw $(GW)) $(if $(TEAM),--team $(TEAM))
 report:
 	$(error make report: not implemented yet - phase 3)
 app:

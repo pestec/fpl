@@ -27,3 +27,7 @@ defensive_contribution:
 
 bonus:
   scale: 1.0
+
+sim:
+  haul_min_pts: 10         # haul = player scores >= this in a GW (chat-model value)
+  blank_max_pts: 2         # blank = player scores <= this in a GW (chat-model value)

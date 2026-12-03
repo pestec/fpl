@@ -1,0 +1,287 @@
+"""Gold table specs (gold contract phase 2, sections 2-8) as data, plus the validator.
+
+One place for columns, dtypes and keys. The validator fails loudly (`GoldValidationError`) on
+missing/extra columns, wrong dtypes, nulls in non-nullable columns, duplicate keys and
+probabilities outside [0, 1].
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import polars as pl
+
+I32, I64, F64, UTF8, BOOL = pl.Int32, pl.Int64, pl.Float64, pl.Utf8, pl.Boolean
+TS = pl.Datetime("us", "UTC")
+POSITIONS = ("GKP", "DEF", "MID", "FWD")
+
+
+class GoldValidationError(Exception):
+    def __init__(self, table: str, message: str, detail: str = "") -> None:
+        self.table = table
+        self.message = message
+        self.detail = detail
+        text = f"gold.{table}: {message}"
+        super().__init__(f"{text} ({detail})" if detail else text)
+
+
+@dataclass(frozen=True)
+class Col:
+    name: str
+    dtype: pl.DataType
+    nullable: bool = False
+    prob: bool = False  # Float64 in [0, 1]
+    choices: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True)
+class TableSpec:
+    name: str
+    cols: tuple[Col, ...]
+    pk: tuple[str, ...]  # includes run_id (contract)
+    by_name: dict[str, Col] = field(init=False, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "by_name", {c.name: c for c in self.cols})
+        names = [c.name for c in self.cols]
+        if len(set(names)) != len(names):
+            raise ValueError(f"spec {self.name}: duplicate column names")
+        missing = [k for k in self.pk if k not in names]
+        if missing:
+            raise ValueError(f"spec {self.name}: pk columns not in spec: {missing}")
+
+    @property
+    def names(self) -> list[str]:
+        return [c.name for c in self.cols]
+
+    @property
+    def schema(self) -> dict[str, pl.DataType]:
+        return {c.name: c.dtype for c in self.cols}
+
+    @property
+    def sort_key(self) -> list[str]:
+        return [k for k in self.pk if k != "run_id"]
+
+
+def _c(name: str, dtype: pl.DataType, **kw) -> Col:
+    return Col(name, dtype, **kw)
+
+
+def _ids(*names: str) -> list[Col]:
+    return [_c(n, I32) for n in names]
+
+
+def _floats(*names: str) -> list[Col]:
+    return [_c(n, F64) for n in names]
+
+
+_PROV = [_c("model_version", UTF8), _c("inputs_hash", UTF8)]
+
+RUNS = TableSpec(
+    "runs",
+    (
+        _c("run_id", UTF8),
+        _c("run_kind", UTF8, choices=("projection", "decision")),
+        _c("team_id", I32, nullable=True),
+        _c("projection_run_id", UTF8, nullable=True),
+        *_ids("as_of_gw", "target_gw", "gw_from", "gw_to"),
+        _c("status", UTF8, choices=("running", "complete", "failed")),
+        _c("created_at", TS),
+        _c("model_versions", UTF8),
+        _c("model_role", UTF8, choices=("champion", "challenger")),
+        _c("params_version", UTF8),
+        _c("rules_season", UTF8),
+        _c("inputs_hash", UTF8),
+        _c("silver_built_at", TS),
+        _c("silver_bootstrap_run_ts", UTF8),
+        _c("n_sims", I32),
+        _c("seed", I64),
+        *_ids("haul_min_pts", "blank_max_pts"),
+        _c("captain_threshold_basis", UTF8),
+        _c("git_commit", UTF8, nullable=True),
+        _c("logged_at", TS, nullable=True),
+    ),
+    ("run_id",),
+)
+
+TEAM_STRENGTH = TableSpec(
+    "team_strength",
+    (
+        _c("run_id", UTF8),
+        *_ids("club_id", "as_of_gw"),
+        *_floats(
+            "xg_for_season",
+            "xg_against_season",
+            "xg_for_recent",
+            "xg_against_recent",
+            "attack_index",
+            "defence_index",
+        ),
+        *_ids("matches_season", "matches_recent"),
+        *_PROV,
+    ),
+    ("run_id", "club_id"),
+)
+
+FIXTURE_RATES = TableSpec(
+    "fixture_rates",
+    (
+        _c("run_id", UTF8),
+        *_ids("fixture_id", "gw", "club_id", "opponent_id"),
+        _c("is_home", BOOL),
+        _c("goals_for_rate", F64),
+        _c("goals_against_rate", F64),
+        _c("cs_prob", F64, prob=True),
+        *_PROV,
+    ),
+    ("run_id", "fixture_id", "club_id"),
+)
+
+PROJECTIONS = TableSpec(
+    "projections",
+    (
+        _c("run_id", UTF8),
+        *_ids("player_id", "fixture_id", "gw", "club_id", "opponent_id"),
+        _c("position", UTF8, choices=POSITIONS),
+        _c("is_home", BOOL),
+        _c("p_available", F64, prob=True),
+        _c("p60", F64, prob=True),
+        _c("p1_59", F64, prob=True),
+        *_floats(
+            "xmins",
+            "xg_per90",
+            "xa_per90",
+            "xg_share",
+            "xa_share",
+            "exp_goals",
+            "exp_assists",
+            "pts_appearance",
+            "pts_goals",
+            "pts_assists",
+            "pts_clean_sheet",
+            "pts_goals_conceded",
+            "pts_saves",
+            "pts_dc",
+            "pts_bonus",
+            "pts_cards",
+            "xpts",
+            "set_piece_mult",
+        ),
+        *_PROV,
+    ),
+    ("run_id", "player_id", "fixture_id"),
+)
+
+SIM_PLAYER = TableSpec(
+    "sim_player",
+    (
+        _c("run_id", UTF8),
+        *_ids("player_id", "gw_from", "gw_to"),
+        *_floats("mean", "p10", "p50", "p90"),
+        _c("haul_pct", F64, prob=True),
+        _c("blank_pct", F64, prob=True),
+        _c("p_appear", F64, prob=True),
+        _c("n_sims", I32),
+        *_PROV,
+    ),
+    ("run_id", "player_id", "gw_from", "gw_to"),
+)
+
+SIM_HIST = TableSpec(
+    "sim_hist",
+    (
+        _c("run_id", UTF8),
+        _c("subject_type", UTF8, choices=("player", "squad")),
+        _c("subject_id", UTF8),
+        _c("basis", UTF8, choices=("player", "captain", "xi")),
+        *_ids("gw_from", "gw_to", "bin"),
+        *_floats("lo", "hi"),
+        _c("count", I32),
+        *_PROV,
+    ),
+    ("run_id", "subject_type", "subject_id", "basis", "gw_from", "gw_to", "bin"),
+)
+
+SIM_SQUAD = TableSpec(
+    "sim_squad",
+    (
+        _c("run_id", UTF8),
+        _c("team_id", I32),
+        _c("plan_id", UTF8),
+        *_ids("gw_from", "gw_to"),
+        *_floats("xi_mean", "p10", "p50", "p90"),
+        _c("delta_vs_hold_mean", F64, nullable=True),
+        _c("beats_hold_pct", F64, nullable=True, prob=True),
+        _c("worse_than_hold_pct", F64, nullable=True, prob=True),
+        _c("hit_cost", I32),
+        _c("net_after_hits_mean", F64),
+        *_PROV,
+    ),
+    ("run_id", "team_id", "plan_id", "gw_from", "gw_to"),
+)
+
+# Tables a run may write with RunContext.write (gold.runs is written by the run itself).
+GOLD_TABLES: dict[str, TableSpec] = {
+    s.name: s for s in (TEAM_STRENGTH, FIXTURE_RATES, PROJECTIONS, SIM_PLAYER, SIM_HIST, SIM_SQUAD)
+}
+ALL_TABLES: dict[str, TableSpec] = {"runs": RUNS, **GOLD_TABLES}
+
+# Which module's version fills `model_version` when the producer leaves the column out.
+MODEL_MODULE = {
+    "team_strength": "team_strength",
+    "fixture_rates": "team_strength",
+    "projections": "player_points",
+    "sim_player": "sim",
+    "sim_hist": "sim",
+    "sim_squad": "sim",
+}
+
+
+def table_spec(table: str) -> TableSpec:
+    try:
+        return ALL_TABLES[table]
+    except KeyError:
+        raise GoldValidationError(
+            table, "unknown gold table", f"known: {sorted(ALL_TABLES)}"
+        ) from None
+
+
+def validate(spec: TableSpec, df: pl.DataFrame) -> pl.DataFrame:
+    """Check `df` against `spec`; return it with columns in spec order. Raises on any violation."""
+    t = spec.name
+    have, want = set(df.columns), set(spec.names)
+    if len(have) != len(df.columns):
+        raise GoldValidationError(t, "duplicate column names")
+    if have - want:
+        raise GoldValidationError(t, "unexpected columns", str(sorted(have - want)))
+    if want - have:
+        raise GoldValidationError(t, "missing columns", str(sorted(want - have)))
+    for col in spec.cols:
+        actual = df.schema[col.name]
+        if actual != col.dtype:
+            raise GoldValidationError(
+                t, "wrong dtype", f"{col.name}: expected {col.dtype}, got {actual}"
+            )
+    df = df.select(spec.names)
+    for col in spec.cols:
+        s = df[col.name]
+        if not col.nullable and s.null_count():
+            raise GoldValidationError(t, "null in non-nullable column", col.name)
+        if col.dtype == F64 and (s.is_nan().any() or s.is_infinite().any()):
+            raise GoldValidationError(t, "NaN or infinite value", col.name)
+        if col.prob and s.drop_nulls().len():
+            lo, hi = s.min(), s.max()
+            if lo < 0.0 or hi > 1.0:
+                raise GoldValidationError(
+                    t, "probability outside [0, 1]", f"{col.name}: min {lo}, max {hi}"
+                )
+        if col.choices is not None:
+            vals = s.drop_nulls()
+            bad = vals.filter(~vals.is_in(list(col.choices)))
+            if bad.len():
+                raise GoldValidationError(
+                    t, "value not allowed", f"{col.name}: {sorted(set(bad.to_list()))[:5]}"
+                )
+    if df.height and df.select(list(spec.pk)).is_duplicated().any():
+        raise GoldValidationError(t, "duplicate primary key", str(list(spec.pk)))
+    return df
