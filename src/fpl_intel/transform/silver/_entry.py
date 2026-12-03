@@ -7,15 +7,12 @@ from typing import Any
 import yaml
 
 from fpl_intel.paths import CONFIG_DIR
+from fpl_intel.paths import team_id as team_id  # the one resolver (re-exported)
 from fpl_intel.transform.schemas import SilverValidationError
 
 
 def _yaml(name: str) -> dict:
     return yaml.safe_load((CONFIG_DIR / name).read_text(encoding="utf-8"))
-
-
-def team_id() -> int:
-    return int(_yaml("team.yaml")["team_id"])
 
 
 def rules() -> dict:

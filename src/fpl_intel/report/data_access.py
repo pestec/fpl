@@ -16,9 +16,8 @@ from pathlib import Path
 from typing import Any
 
 import polars as pl
-import yaml
 
-from fpl_intel.paths import CONFIG_DIR, REPO_ROOT, silver_dir
+from fpl_intel.paths import REPO_ROOT, silver_dir, team_id
 
 FIXTURE_API = REPO_ROOT / "tests" / "fixtures" / "fpl" / "api"
 SOURCE_ENV = "FPL_APP_SOURCE"
@@ -111,11 +110,6 @@ def _use_silver(table: str) -> bool:
             raise FileNotFoundError(f"{SOURCE_ENV}=silver but {_silver_file(table)} is missing")
         return True
     return _silver_file(table).is_file()
-
-
-def team_id() -> int:
-    cfg = yaml.safe_load((CONFIG_DIR / "team.yaml").read_text(encoding="utf-8"))
-    return int(cfg["team_id"])
 
 
 def _fixture_gw() -> int:

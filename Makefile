@@ -3,7 +3,7 @@
 # and sh (Linux cloud runs). Pipeline targets fail loudly until their phase implements them.
 
 .DEFAULT_GOAL := help
-.PHONY: help setup test test-fast lint fmt ingest ingest-daily build project sim report grade backtest app
+.PHONY: help setup test test-fast lint fmt ingest ingest-team ingest-daily build project sim report grade backtest app
 
 help:
 	@echo Targets:
@@ -13,6 +13,7 @@ help:
 	@echo   lint       ruff check + format check
 	@echo   fmt        ruff fix + format
 	@echo   ingest     pull sources into data/bronze            (phase 1)
+	@echo   ingest-team   bootstrap + one/more teams: make ingest-team TEAM=1,2
 	@echo   ingest-daily  snapshot bootstrap + fixtures only       (phase 1)
 	@echo   build      bronze to silver to gold features        (phase 1)
 	@echo   project    team ratings + player projections        (phase 2)
@@ -41,7 +42,9 @@ fmt:
 
 # --- pipeline (stubs until implemented) -------------------------------------
 ingest:
-	uv run python -m fpl_intel.ingest.fpl_api --mode full
+	uv run python -m fpl_intel.ingest.fpl_api --mode full $(if $(TEAM),--team $(TEAM))
+ingest-team:
+	uv run python -m fpl_intel.ingest.fpl_api --mode team $(if $(TEAM),--team $(TEAM))
 ingest-daily:
 	uv run python -m fpl_intel.ingest.fpl_api --mode daily
 build:
