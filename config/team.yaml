@@ -1,5 +1,9 @@
-# Who we are optimising for. Read by every pipeline step; never hard-code these.
+# The DEFAULT team: used when neither `--team <id>` (make TEAM=<id>) nor the env var FPL_TEAM_ID
+# is given. Any FPL team id can be passed instead; 312597 is also the recorded test team.
+# Read by every pipeline step through fpl_intel.paths.team_id(); never hard-code these.
 team_id: 312597
+# Sanity ceiling for a team id (catches typos before any request; the API is the real check).
+team_id_max: 100000000
 season: "2026-27"
 
 # Planning horizon for transfer paths (GW+1 .. GW+horizon)
