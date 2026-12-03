@@ -357,7 +357,8 @@ def test_reference_run_6000_sims(full_table):
 
 MISSES = (
     "Barnes mean -10.0 % (cap 7.6 %) and Rogers mean -10.0 % (cap 7.7 %) at seed 13 x 6,000 "
-    "sims, ~8 standard errors of (model - reference): input differences, not noise (T6b report)"
+    "sims: the gap is >= 5 standard errors of (model - reference) and about 4 beyond the 5 % "
+    "target (cap allows 2): input differences, not noise (T6b report; T6c recheck)"
 )
 
 
