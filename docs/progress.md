@@ -17,6 +17,28 @@ Template:
 
 ---
 
+## 2026-12-03 — Phase 2 — T3 and T1 merged; gold contract v0.2
+- Branch / commits: T3 `worktree-agent-aa13cca5366a7ab3b` (73b8d33) → c6f5250; T1
+  `worktree-agent-a82dc7b8d4aaa8b71` (e091f07) → 4176c96. Contract v0.2 1e7f6fd.
+- Agent(s): backend-engineer (T3), quant-researcher (T1 + contract review), qa-reviewer (PASS, PASS).
+- What changed: T3 `transform/gold/` (provenance: run_id, inputs_hash; schemas + validator; runs:
+  staged run-partitioned writer, `gold.runs`, `read_gold`, DuckDB views; registry; CLI), `make
+  project`/`make sim` stubs, params `sim.haul_min_pts: 10`, `sim.blank_max_pts: 2` (version stays 0).
+  T1 `models/team_strength.py` (`team_strength`, `fixture_rates`), `models/config.py`.
+- Evidence: `make test` 370 passed, 1 skipped on main after both merges; `make lint` green.
+  **GW13 fixture rates (live silver, as_of 12): mean abs error 2.08 %, max 4.5 % (EVE away), 20/20
+  sides within 5 % of `docs/reference/gw13.md`** — reproduced independently by qa-reviewer.
+  QA recomputed inputs_hash independently (match).
+- Contract: quant-researcher signed off gold v0.1 with changes → v0.2 (sim runs split projection vs
+  decision, as-of availability from `prices_daily`, keyed RNG streams, autosubs, etc.).
+- Open (non-blocking, into T3b): `read_gold` default ignores team; DuckDB views show partitions of a
+  run killed mid-finish; `make sim` doesn't check the projection run's GW; no stale `_tmp` sweep;
+  duplicate `load_params` (`models/config.py` vs `transform/gold/provenance.py`); schemas need v0.2
+  columns. T1 follow-ups: `league_avg_goals` column (into T2a); silver `team_gw` completeness warning
+  (recorded fixtures give ~2 players per team-match, deflating xG); T5 needs a full offline input.
+- Challenger noted for phase 4: venue-specific league averages (GW13 mean error 1.0 % vs 2.1 %).
+- Next: T2a (minutes, availability, goals/assists) and T3b (gold v0.2 follow-ups) in parallel; then T2b.
+
 ## 2026-12-03 — Phase 2 — T0b merged (silver per team) — T0 complete
 - Branch / commits: `worktree-agent-a66b364b415673e7b` (9baa1e9) → merged to main as df95fd4.
 - Agent(s): backend-engineer (build, recovered draft 7b35d73 via `git apply --3way`), qa-reviewer (PASS).

@@ -183,4 +183,12 @@ fixtures count derived from teams.
   builds to it and reviews it in the same session; its sign-off/changes are recorded before T2. T3
   (backend-engineer) runs in parallel. Gold package: `src/fpl_intel/transform/gold/` (T3), models in
   `src/fpl_intel/models/` (T1).
-- T2, T4, T5: not started.
+- T3 merged (c6f5250), T1 merged (4176c96), gold contract v0.2 (1e7f6fd).
+- **T2 split up front** (T0 lesson): **T2a** minutes, availability (as-of `prices_daily`), xG/xA
+  blend, shares, exp goals/assists, `league_avg_goals` column in `team_strength`; **T2b** clean
+  sheet, goals conceded, saves, DC, bonus, cards, points per component from `rules.yaml` scoring,
+  `xpts`, `models/pipeline.py:project`. **T3b** (backend, parallel with T2a): gold v0.2 schema columns,
+  `make sim` = projection run with sims + decision run per team, `read_gold(team_id=)`, views over
+  complete runs only, sim GW check, stale `_tmp` sweep, one shared `load_params`, silver `team_gw`
+  completeness warning.
+- T4, T5: not started.
