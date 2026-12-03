@@ -156,9 +156,12 @@ def test_rules_without_scoring_fail_loudly(data_dir, monkeypatch) -> None:
         pipeline.sim_players(run)
 
 
-def test_sim_squad_is_t4b() -> None:
-    with pytest.raises(NotImplementedError, match="T4b"):
-        pipeline.sim_squad(None)
+def test_sim_squad_refuses_a_projection_run() -> None:
+    class Fake:
+        kind = "projection"
+
+    with pytest.raises(GoldError, match="decision run"):
+        pipeline.sim_squad(Fake())
 
 
 def test_registry_resolves_the_sim_steps() -> None:
