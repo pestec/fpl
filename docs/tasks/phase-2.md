@@ -213,3 +213,21 @@ fixtures count derived from teams.
     `tests/models/test_reference_check.py` (offline, seeded; asserts the table builds, fixture rates
     within 5 %, determinism; player tolerance asserted only once the owner sets it, until then
     `xfail(strict=False)` with the reason); `make repro` target printing the table.
+- 2026-12-03 (owner decisions): (1) **bonus in projected points: none** (`bonus.scale: 0`) as the
+  reproduction definition; (2) gate tolerance definition and (3) attack-share denominator delegated
+  to quant-researcher to choose the best approach, with the reasoning recorded. Per CLAUDE.md every
+  parameter/model change still carries a held-out backtest, so:
+  - **T6a — hold-out backtest (quant-researcher), after T5 merges.** `src/fpl_intel/learn/holdout.py`
+    + tests + `make holdout`. For each target GW k in a held-out window (as_of k-1, every finished GW
+    with as_of >= 5 that live silver supports), run projections in memory (reuse
+    `models.reference_check.run_model` / `player_points.projections`, no gold writes) and compare
+    `xpts` to actual `total_points` from silver `player_gw` for players who played. Metrics per
+    variant: MAE, RMSE, bias, calibration slope (actual ~ predicted), on all players and on players
+    with >= 60 min. Variants via in-memory `params_override` and a `variant` hook for the denominator.
+    Paired bootstrap (seeded, 90 %) of the per-player-GW abs-error difference vs the champion.
+    Report only; no params change. Tests on synthetic data, offline, seeded.
+  - **T6b — apply decisions (quant-researcher), after T6a merges.** `bonus.scale: 0`, the chosen
+    attack-share denominator, `params.yaml` version bump with a comment linking the T6a evidence in
+    `docs/progress.md`; set the T5 player tolerance to the quant's chosen definition (replace the
+    xfail with a real assertion, documented in the test and in `reference_check.TOLERANCE`); re-run
+    `make repro`. Rogers and any other misses explained, not tuned away.
