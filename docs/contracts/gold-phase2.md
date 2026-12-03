@@ -1,7 +1,7 @@
 # Contract — Gold, phase 2 (team strength, projections, simulation)
 
 Owner: tech-lead · quant-researcher (modelling sign-off) · backend-engineer (`gold.runs`, writer)
-Status: **v0.2.1 (2026-12-03)** — quant-researcher signed off v0.1 with changes (T1 report); this
+Status: **v0.2.2 (2026-12-03)** — quant-researcher signed off v0.1 with changes (T1 report); this
 version folds those in plus T3's resolved ambiguities. See §11.
 Sources: `docs/design/migration-plan.md` §7.0–§7.2, `docs/design/multi-team-plan.md` §7, `docs/PLAN.md`
 ("What the current model uses"), `docs/phases.md` Phase 2, `docs/reference/gw13.md`.
@@ -133,7 +133,9 @@ One row per player per fixture in the horizon (double GW = two rows; blank GW = 
 | model_version, inputs_hash | Utf8 | |
 
 ## 6. `gold.sim_player` — PK `(run_id, player_id, gw_from, gw_to)` — producer: T4 (projection run)
-Single-GW rows (`gw_from = gw_to`, a double GW sums both fixtures) plus one horizon row. Simulated:
+Single-GW rows (`gw_from = gw_to`, a double GW sums both fixtures) plus one horizon row (omitted when
+the horizon is a single GW). Quantiles and haul/blank use floor(points) (fractional expected bonus
+is dropped there; the mean keeps it). Simulated:
 every player with a projection row and `p_available > 0`. `mean Float64`; `p10, p50, p90 Float64`
 (integer points, quantile method `inverted_cdf`); `haul_pct, blank_pct Float64` (player's own score);
 `p_appear Float64` = P(minutes > 0 in at least one fixture in the window); `n_sims Int32`.
@@ -158,10 +160,13 @@ Float64`. T5 also reports the XI mean without autosubs against the ~58 reference
   `default_rng([seed, fixture_id, player_id])` (or equivalent `SeedSequence`), so adding a player or a
   plan never shifts another draw.
 - Availability drawn once per GW (a double is missed entirely); minutes per fixture from p60/p1_59.
-- Team goals ~ Poisson(`goals_for_rate`); each goal assigned by xG share among players on the pitch
-  with a "rest of club" bucket so the team total stays Poisson(λ); a goal is assisted with probability
-  = league assists ÷ goals measured from silver (new param `sim.assist_rate`, T4 measures, adds with
-  that value and reports); assister by xA share likewise.
+- Team goals ~ Poisson(`goals_for_rate`). **v0.2.2:** each player's goals ~ Binomial(team goals,
+  share × minutes/90) drawn from the player's own keyed stream — marginally correct and the team
+  total is right in expectation, but players are conditionally independent, so in one sim teammates'
+  goals can exceed the team total (accepted cost of keyed independence; squad variance for
+  same-club pairs is slightly overstated; revisit in phase 3). Assist rate = league assists ÷ team
+  goals incl. own goals, measured at run time by `models.player_points.attack.assist_rate` up to
+  `as_of_gw` (no params key); assister by xA share likewise.
 - Clean sheet from simulated goals against == 0 (not an independent draw); goals conceded counted for
   a player with probability minutes/90 per goal.
 - Saves ~ Poisson, DC ~ Bernoulli(`dc_prob`), bonus = expected value per minute (PLAN); T4 checks
@@ -170,12 +175,17 @@ Float64`. T5 also reports the XI mean without autosubs against the ~58 reference
 - Gate: same seed ⇒ identical output; 5,000 sims in reasonable time (target < 60 s; T4 reports).
 
 ## 10. Params added in phase 2 (chat-model values, `version` stays 0)
-`sim.haul_min_pts: 10`, `sim.blank_max_pts: 2` (T3); `sim.assist_rate` (T4, measured). Any other key a
+`sim.haul_min_pts: 10`, `sim.blank_max_pts: 2` (T3). No `sim.assist_rate` (measured at run time). Any other key a
 task needs is added with the chat-model value and reported. Values never change without a backtest.
 **Challenger noted (phase 4):** venue-specific league averages instead of one average × 1.07/0.93
 (T1: GW13 mean error 1.0 % vs 2.1 %). Not adopted; needs a backtest.
 
 ## 11. Changelog
+- **v0.2.2 (2026-12-03)** — T4a (QA PASS): keyed streams are domain-tagged `SeedSequence`s (team
+  `[seed,1,fixture]`, player `[seed,2,fixture,player]`, availability `[seed,3,gw,player]`);
+  conditionally independent goal allocation (above); assist rate measured at run time; no horizon row
+  for a one-GW horizon; floor(points) for quantiles. Scoring layout: the simulator will read
+  `rules.yaml scoring` + `scoring_thresholds` as written by T2b (reconciled at T2b merge).
 - **v0.2.1 (2026-12-03)** — T3b (QA PASS): views over complete runs only, `gold.runs` view unfiltered;
   `read_gold` team/kind filters and rules; `set_availability`; registry steps `project`,
   `sim_players`, `sim_squad`; decision-run link rules; exclusive run claim; single-process rule;

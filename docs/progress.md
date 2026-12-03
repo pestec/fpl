@@ -17,6 +17,24 @@ Template:
 
 ---
 
+## 2026-12-03 — Phase 2 — T4a merged (Monte Carlo player simulator)
+- Branch / commits: `worktree-agent-a44e838cdfff373f7` (bf85b76 merge of WIP f627a8e, 5c53148,
+  7cf7b5f) → merged to main as 31d1215. Both T4a worktrees removed.
+- Agent(s): quant-researcher (first session hit the turn limit; finishing session), qa-reviewer (PASS).
+- What changed: `sim/montecarlo.py` (keyed SeedSequence streams, availability per GW, minutes,
+  Poisson team goals, goals/assists by share, CS from simulated goals against, conceded, saves, DC,
+  bonus, cards, 5-yellow ban from `rules.yaml`), `sim/summary.py` (`sim_player`, `sim_hist`),
+  `sim/pipeline.py:sim_players(run)` (`sim_squad` stub), gold `sim_hist` lo/hi/count-sum checks, numpy.
+- Evidence: `make test` 504 passed, 1 skipped on main after merge; `make lint` green. **5,000 sims ×
+  700 players × 6 GWs in 5.8–6.0 s** (target < 60 s). Same seed identical; adding/removing a player
+  leaves every other player bit-identical.
+- Contract: gold v0.2.2 (goal allocation is conditionally independent — QA medium, accepted for
+  phase 2, revisit in phase 3; assist rate measured at run time).
+- Open: `rules.yaml scoring` layout differs between T2b (flat keys + `scoring_thresholds`, from the API)
+  and the simulator's `SCORING_LAYOUT` (nested) → simulator adapts to T2b's layout at T2b merge;
+  `RunContext.read(table)` public accessor (sim reads private `_tables`); haul/blank vs reference
+  checked in T5.
+
 ## 2026-12-03 — Phase 2 — T2a merged (minutes, availability, attack)
 - Branch / commits: `worktree-agent-a5bb81d63fa4d6104` (33d7ca6, 5d9180b) → merged to main as 8d47b51.
 - Agent(s): quant-researcher (build), qa-reviewer (PASS; also ran the suite on main + branch: 444 passed).
