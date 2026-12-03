@@ -231,3 +231,5 @@ fixtures count derived from teams.
     `docs/progress.md`; set the T5 player tolerance to the quant's chosen definition (replace the
     xfail with a real assertion, documented in the test and in `reference_check.TOLERANCE`); re-run
     `make repro`. Rogers and any other misses explained, not tuned away.
+- 2026-12-03 (owner): the ~58 XI reference is the **post-transfer squad** (Calafiori→Jacquet, with
+  Bentley), i.e. silver `my_squad` as used by T5. T6b proceeds once T6a reports.
