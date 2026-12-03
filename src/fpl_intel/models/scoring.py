@@ -87,9 +87,7 @@ def _int(value: Any, name: str, minimum: int = 1) -> int:
     return value
 
 
-def load_scoring(
-    rules: Mapping[str, Any], params: Mapping[str, Any] | None = None
-) -> Scoring:
+def load_scoring(rules: Mapping[str, Any], params: Mapping[str, Any] | None = None) -> Scoring:
     """`Scoring` from parsed rules.yaml and params (`defensive_contribution` thresholds)."""
     if "scoring" not in rules or "scoring_thresholds" not in rules:
         raise KeyError("rules.yaml needs `scoring` and `scoring_thresholds` sections")
@@ -182,9 +180,7 @@ def rebuilt_points(s: Scoring) -> pl.Expr:
     )
 
 
-def history_mismatches(
-    player_gw: pl.DataFrame, players: pl.DataFrame, s: Scoring
-) -> pl.DataFrame:
+def history_mismatches(player_gw: pl.DataFrame, players: pl.DataFrame, s: Scoring) -> pl.DataFrame:
     """Finished player-matches whose rebuilt points differ from `total_points` (empty = ok).
 
     Clean sheets are FPL's own per-match flag (FPL awards it only from `clean_sheet_minutes`; a

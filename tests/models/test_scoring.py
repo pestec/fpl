@@ -143,13 +143,28 @@ CORRECT = [
     # GKP 90 min: appearance 2, CS 4, 7 saves -> 2 (per 3), pen save 5, bonus 1
     match(1, 2 + 4 + 2 + 5 + 1, minutes=90, clean_sheets=1, saves=7, penalties_saved=1, bonus=1),
     # DEF 90 min, 5 conceded (-2), goal 6, DC 10 (2), yellow -1
-    match(2, 2 - 2 + 6 + 2 - 1, minutes=90, goals_conceded=5, goals_scored=1,
-          defensive_contribution=10, yellow_cards=1),  # fmt: skip
+    match(
+        2,
+        2 - 2 + 6 + 2 - 1,
+        minutes=90,
+        goals_conceded=5,
+        goals_scored=1,
+        defensive_contribution=10,
+        yellow_cards=1,
+    ),  # fmt: skip
     # MID 59 min (short), CS flag 0, assist 3, DC 11 (< 12: 0), 1 conceded (MID: 0)
     match(3, 1 + 3, minutes=59, assists=1, defensive_contribution=11, goals_conceded=1),
     # FWD 70 min, 2 goals 8, missed pen -2, red -3, own goal -2, DC 12 (2)
-    match(4, 2 + 8 - 2 - 3 - 2 + 2, minutes=70, goals_scored=2, penalties_missed=1, red_cards=1,
-          own_goals=1, defensive_contribution=12),  # fmt: skip
+    match(
+        4,
+        2 + 8 - 2 - 3 - 2 + 2,
+        minutes=70,
+        goals_scored=2,
+        penalties_missed=1,
+        red_cards=1,
+        own_goals=1,
+        defensive_contribution=12,
+    ),  # fmt: skip
     # DEF who did not play
     match(2, 0),
 ]

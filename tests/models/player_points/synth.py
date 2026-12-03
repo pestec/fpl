@@ -1,7 +1,7 @@
 """Small synthetic silver frames and params for the player-points tests.
 
 Params deliberately differ from config/params.yaml (blend 0.75/0.25, short windows, d = 0.4,
-recovery over 2 GWs) so a test passes only if the code reads them from params.
+recovery over 2 GWs, DC thresholds 8 / 9, bonus scale 0.5) so a test passes only if the code reads them from params.
 """
 
 from __future__ import annotations
@@ -28,6 +28,9 @@ def params(**sections) -> dict:
             "recovery_gws": {"a": 2, "d": 2, "i": 2, "s": 1, "n": 2},
             "no_recovery": ["u"],
         },
+        "player_rates": {"season_weight": 0.75, "recent_weight": 0.25, "recent_window_gws": 1},
+        "defensive_contribution": {"threshold_def": 8, "threshold_mid_fwd": 9},
+        "bonus": {"scale": 0.5},
     }
     for name, over in sections.items():
         base[name] = {**base[name], **over}
