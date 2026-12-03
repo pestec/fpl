@@ -239,3 +239,6 @@ fixtures count derived from teams.
   **T6b-finish** (quant) merges that branch and does items 4–5 only. The QA follow-ups (item 6:
   extract size bound ~100 KB, extract script default path from the repo root, `holdout.py`
   residual-leak docstring) move to a small **T6c** after T6b merges.
+- T6c merged (0acf467). **Phase 2 gate reached**; evidence in `docs/progress.md`. Stopped for the
+  owner: determinism and timing pass; GW13 passes on fixtures, average player error and the XI, and
+  misses the per-player cap on Barnes and Rogers (−10 %).

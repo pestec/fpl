@@ -17,6 +17,50 @@ Template:
 
 ---
 
+## 2026-12-03 — Phase 2 — GATE reached (stopped for the owner)
+- Main at 0acf467. Gate runs by ops-runner on 39aeb19 (T6c, merged after, changes no model output:
+  QA showed `make repro` and `make holdout` identical on main and branch). Logs:
+  `scratchpad/gate/` (session-local).
+- **Same seed → identical output: PASS.** `make sim GW=13` twice: projection runs
+  `20261203T205620Z` / `20261203T205629Z-projection-gw13` and decision runs
+  `…205625Z` / `…205634Z-decision-gw13-t312597` have identical `sim_player` (3,983 rows),
+  `sim_hist` (88,146 + 773 rows), `sim_squad` (7 rows) and `inputs_hash`. `make repro` twice:
+  byte-identical.
+- **5,000 sims in reasonable time: PASS.** 5,000 sims × GW13–18 × all players in 0.2 s (sim step); `make
+  build` 8 s, `make project` 1 s, `make sim` 6–7 s end to end. `params_version` 1 on every run.
+- **GW13 within ~5 %: PARTIAL.** `gate_verdict` (seed 13, 6,000 sims, params v1):
+  fixture rates 2.08 % mean / 4.54 % max, 20/20 ✓; player-mean MAPE 4.01 % ✓; XI 56.96 v 57.7
+  (−1.3 %) ✓; per-player cap ✗ on **Barnes −10.0 %** and **Rogers −10.0 %** (caps 7.6 / 7.7 %; ~11
+  se of the mean; same on 5 seeds). Inputs at club level, minutes and cs match the reference; the gap
+  is each player's own attack rate (see T6b). Not tuned away; recorded as a strict xfail.
+- Live vs offline extract: XI 56.946 v 56.963; 15 players within 0.06 pts.
+- Tests: `make test` 657 passed, 1 skipped, 1 xfailed (the gate miss); lint green.
+- Known non-blocking items carried forward:
+  - **Bonus:** `bonus.scale` 0 is the owner's choice, not a backtest win; full bonus is a phase-4
+    challenger.
+  - **Sim log line:** the decision-run XI log prints xpts beside the sim mean, so the per-player
+    figures look inconsistent. QA: cosmetic only, the draws are identical. Relabel it.
+  - **`make test-fast`:** about 28 s, at the 30 s target.
+  - **Process-local sweep:** the `_tmp` sweep only cleans up after its own process.
+  - **Venue league averages:** venue-specific league averages are a challenger.
+  - **Injured players' share:** an injured player's share is reallocated to the rest of his club.
+  - **`my_squad` value check:** the GW13 squad value is 1029 v bank + sell (from the build log).
+  - **Unprojected players:** two players (676, 677) are missing from the availability snapshot.
+  - **`make help`:** breaks under sh.
+  - **Test reason string:** the `MISSES` reason should say "~11 se" (QA).
+- **Owner decision needed:** accept the gate with Barnes/Rogers documented, or investigate their
+  attack rates first (proposed as a phase-4 challenger: xG/xA window, finishing term).
+
+## 2026-12-03 — Phase 2 — T6c merged (QA follow-ups)
+- Branch / commits: `worktree-agent-a8d3711060e274051` (1356589, e86d2f4, 26ad4e0, 6745f09,
+  fa0785d), merged 0acf467. Worktree removed.
+- Agent(s): quant-researcher; qa-reviewer PASS.
+- What: extract size bound 100 KB; extract default path from `REPO_ROOT`; `holdout.py` documents its
+  residual leaks and drops `players.team_id` (guard refuses it); `models/console.utf8_stdout()` in
+  CLI `main()`s, so `make holdout` works on a cp1252 console; `MISSES` wording softened.
+- Evidence: `make repro` and `make holdout` (live) are identical on main and the branch.
+- Tests: 657 passed, 1 skipped, 1 xfailed; lint green.
+
 ## 2026-12-03 — Phase 2 — T6b merged (params v1, gate verdict)
 - Branch / commits: `worktree-agent-a111cb71f1bdfa472` (062e47c, 516ce54, 96724a1, 5f6926f, WIP
   49f50bf preserved by tech-lead at the turn limit) + finisher `worktree-agent-a65d445ec61176bb0`
