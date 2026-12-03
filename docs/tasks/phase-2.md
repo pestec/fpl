@@ -172,5 +172,8 @@ fixtures count derived from teams.
 - 2026-12-03 (owner): go for T0a and T0c in parallel. T0a: the agent first commits the partial
   work as a WIP commit (kept in history so T0b can recover the silver edits from it), then either
   finishes the silver edits (only if green) or reverts them in a separate commit. T0c branches from
-  `main` in a fresh worktree. The empty `phase2-t0-team-id` worktree is to be removed.
+  `main` in a fresh worktree. The empty `phase2-t0-team-id` worktree is removed.
+- T0a re-launch: agents are worktree-isolated and cannot commit in another agent's worktree, so
+  tech-lead committed the partial work unchanged as WIP 7b35d73 on `worktree-agent-ac4ed4eb6f1505110`
+  (no content edits). T0a now runs in its own worktree from `main` and merges that branch first.
 - C2, T1–T5: not started.
