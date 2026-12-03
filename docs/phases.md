@@ -23,7 +23,9 @@ Week counts are estimates for part-time work. Phases 1–4 should land before th
 
 **Gate**
 - `make ingest && make build` runs end-to-end; a test replays recorded sample responses offline.
-- Validation passes: 20 teams, 10 fixtures per GW, no null player ids, one row per player per match.
+- Validation passes: 20 teams, 10 fixtures per GW (a blank/double GW passes only if no team plays
+  more than twice, and is logged `BLANK/DOUBLE`: owner-approved rule in `docs/contracts/silver.md`),
+  no null player ids, one row per player per match.
 - Rebuilding silver from bronze twice gives identical tables (row counts + hash).
 
 ## Phase 2 — Rules model and simulator (≈ weeks 2–4)

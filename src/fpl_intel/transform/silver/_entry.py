@@ -1,4 +1,7 @@
-"""Private helpers shared by my_entry_gw, my_squad and top100_picks (config + strict key access)."""
+"""Private helpers shared by my_entry_gw, my_squad, entries, top100_picks (rules + strict keys).
+
+Which teams to build comes from `BuildContext.team_ids()`; the id resolver is `paths.team_id`.
+"""
 
 from __future__ import annotations
 
@@ -12,10 +15,6 @@ from fpl_intel.transform.schemas import SilverValidationError
 
 def _yaml(name: str) -> dict:
     return yaml.safe_load((CONFIG_DIR / name).read_text(encoding="utf-8"))
-
-
-def team_id() -> int:
-    return int(_yaml("team.yaml")["team_id"])
 
 
 def rules() -> dict:

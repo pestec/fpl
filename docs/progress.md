@@ -17,6 +17,73 @@ Template:
 
 ---
 
+## 2026-12-03 — Phase 1 — GATE passed
+- Branch / commits: main at 2448ca2 (live run); recorded on main after 69dfac8.
+- Agent(s): ops-runner (live run), qa-reviewer (gate review: PASS). Evidence relayed to tech-lead by
+  the coordinator; tech-lead did not re-run it.
+- Gate check 1 (`make ingest && make build` end-to-end; offline replay test):
+  - `make ingest --mode full` exit 0, ~449 s. Bronze run `data/bronze/fpl/13/20261203T092424Z`,
+    `complete=true`, 898 fetches, all HTTP 200, `errors=[]`.
+  - Offline replay: `tests/test_e2e_phase1.py` passes (re-run by qa-reviewer).
+- Gate check 2 (validation): `teams` 20; 10 fixtures in every GW (38 GWs, 380 fixtures), no team twice
+  in a GW; 0 null player ids; `player_gw` unique per player per match.
+- Gate check 3 (rebuild twice is identical): `make build` ×2 exit 0; the two silver manifests are
+  identical ignoring `built_at` (row counts + sha256 per table). QA diffed them independently.
+- Row counts: teams 20, gameweeks 38, players 677, fixtures 380, prices_daily 1352 (675 on 12-02 +
+  677 on 12-03), player_gw 8588, team_gw 240, my_entry_gw 13, my_squad 15 (now_cost 989, sell 970,
+  bank 39, value 1029), top100_picks 1500.
+- QA extra checks: `my_squad` shape 2/5/5/3, ≤ 3 per club; all 15 sell prices = purchase +
+  floor(half the rise), no profit on falls; previous bronze run `20261202T184722Z` untouched (mtimes).
+- Tests: `make test` 262 passed, 1 skipped; `make lint` green.
+- Findings (non-blocking, carried into phase 2 task T0):
+  - (a) The atomic silver swap in `src/fpl_intel/transform/build.py` (~L200–212) replaces
+    `data/silver/` wholesale and so deletes the tracked `data/silver/.gitkeep` on every build. Needs a
+    fix and a test.
+  - (b) `docs/phases.md` says "10 fixtures per GW", but the owner-approved rule in
+    `docs/contracts/silver.md` (`fixtures` checks) allows blank/double GWs; align the wording and confirm
+    the validator does not hard-code 10.
+- Next step: phase 2 (owner-approved start, relayed 2026-12-03). First task T0 = team-id refactor +
+  the two findings above.
+
+## 2026-12-03 — Design — v2 open questions decided
+- Branch / commits: docs-only commit on main (this entry).
+- Agent(s): owner (decisions), tech-lead (recorded them).
+- What changed: owner decisions on all 19 open v2 questions recorded in `docs/design/ui-spec.md` §12
+  (Q1–Q12) and `docs/design/migration-plan.md` §15 (spec carry-overs + Q-N1–Q-N10), with the affected
+  text updated in both docs. Headlines: team risk = P10 + worse-than-hold % + captain blank %; captain
+  haul/blank on the player's own score; sandbox fast approximate by default + "Run full simulation";
+  `gold.drivers` built for v2; overall ownership first; stale rule agreed; light theme needed; live
+  points during the GW; "Copy plan as text" the only action; fonts chosen by motion-designer, bundled
+  locally; no early build (v2 waits for phase 5); FT count derived in phase 3 with a config override;
+  Node LTS + pnpm at phase 5; `make test` stays Python-only with `make web-test`/`make web-lint`;
+  gold partitioned by `run_id`; localhost only; precomputed path filters; Streamlit kept until v2
+  parity; what-if as function + CLI in phase 3.
+- Evidence: docs only; no source, config or agent files touched.
+- Open issues / next step (follow-ups):
+  - **D2** (motion-designer): light theme token set + font family choice, bundled locally; before the
+    phase 5 build. D2 also updates spec §2 (type, theme) and §11, left unchanged here.
+  - **quant-researcher sign-off** on the `gold.drivers` and `gold.runs` table designs.
+  - **`silver.event_live`**: silver contract amendment (backend-engineer), scheduled to land before the
+    v2 `/logged` view.
+  - **Q-N4 agent edits for the owner**: extend `.claude/agents/frontend-engineer` to own `web/` and
+    `backend-engineer` to own `src/fpl_intel/api/`.
+
+## 2026-12-02 — Design — D1 merged (v2 UI spec, tokens, component gallery; owner approved)
+- Branch / commits: `worktree-agent-a8f7d4d8bcd2d1488` (b257388, 6b77983) → merged to main as 6688f9b.
+- Agent(s): motion-designer (design), qa-reviewer (PASS on b257388, PASS on the 6b77983 delta), owner
+  approval 2026-12-02.
+- What changed: `docs/design/ui-spec.md` (six pages, shared states, motion, accessibility, data needs,
+  shadcn/Motion map, 12 open questions), `docs/design/tokens/{tokens.css,tailwind.tokens.ts}`,
+  `docs/design/gallery/` (self-contained, fictional sample data). Design only; no source changes.
+- Evidence: `make test-fast` 262 passed, 1 skipped and `make lint` green on the branch. Gallery run in
+  Chrome in full and reduced motion with no JS errors; max data-change motion 280 ms (cap 300 ms);
+  29 sampled contrast pairs pass AA (disabled text 3.55, exempt).
+- Open issues / next step: tech-lead writes `docs/design/migration-plan.md` (FastAPI endpoints per
+  page). Proposed gold tables `gold.drivers` and `gold.runs` need quant-researcher sign-off. QA note:
+  `latest_bronze_run_ts` is not in silver `_manifest.json`; the API must read bronze run timestamps.
+  The 12 open questions in spec §12 are unanswered. The v2 build itself stays gated (phase 5 unless
+  the owner pulls it forward).
+
 ## 2026-12-02 — Phase 1 — T6 test merged (end-to-end offline gate test)
 - Branch / commits: `worktree-agent-a93663dc4d3a6ae53` (0c5f771) → merged to main as d026ae4; worktree
   and branch removed.
