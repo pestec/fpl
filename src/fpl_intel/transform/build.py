@@ -200,6 +200,8 @@ def _write(tables: dict[str, pl.DataFrame]) -> dict[str, TableFingerprint]:
         (tmp_dir / MANIFEST_NAME).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         _replace_duckdb_tables(tmp_dir, list(tables))  # connection closed before the swap
         had_previous = out_dir.exists()
+        if (out_dir / ".gitkeep").exists():  # tracked placeholder must survive the swap
+            (tmp_dir / ".gitkeep").touch()
         if had_previous:
             _retry_fs(lambda: out_dir.rename(old_dir))
         try:
