@@ -191,4 +191,11 @@ fixtures count derived from teams.
   `make sim` = projection run with sims + decision run per team, `read_gold(team_id=)`, views over
   complete runs only, sim GW check, stale `_tmp` sweep, one shared `load_params`, silver `team_gw`
   completeness warning.
-- T4, T5: not started.
+- T4a merged (31d1215). T2b hit its turn limit; work preserved as WIP 46519b6 on
+  `worktree-agent-a05c6ab75924d9415` (scoring from `game_config` + thresholds checked against 7,911
+  live player-matches with 0 differences; rates; points; per-status recovery). Remainder split:
+  **T2c** tests + full §5 frame (running); **T2d** `models/pipeline.py:project`, simulator reads
+  `rules.yaml scoring` + `scoring_thresholds` (replacing its nested `SCORING_LAYOUT`), `make project
+  GW=13` on a scratch copy of live data. Then **T4b** squad sim, **T5** GW13 reproduction, gate.
+- Lesson: quant tasks with more than ~3 modules hit the 40-turn limit; size tasks to 1–2 modules +
+  tests.
