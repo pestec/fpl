@@ -12,6 +12,7 @@ import polars as pl
 import pytest
 
 from fpl_intel import paths
+from fpl_intel.models.config import load_params
 from fpl_intel.paths import duckdb_path
 from fpl_intel.transform.gold import (
     GoldError,
@@ -63,7 +64,7 @@ def test_run_writes_partitions_and_one_runs_row(silver_stub) -> None:
     assert (row["as_of_gw"], row["target_gw"], row["gw_from"], row["gw_to"]) == (12, 13, 13, 18)
     assert json.loads(row["model_versions"]) == VERSIONS
     assert row["model_role"] == "champion"
-    assert row["params_version"] == "0"
+    assert row["params_version"] == str(load_params()["version"])  # the champion file
     assert row["rules_season"] == "2026-27"
     assert row["silver_bootstrap_run_ts"] == BOOTSTRAP_TS
     assert row["silver_built_at"].isoformat().startswith("2026-12-03T07:05:00")
@@ -579,4 +580,4 @@ def test_params_come_from_the_one_loader(silver_stub, monkeypatch) -> None:
     with projection_run() as run:
         pass
     assert len(seen) == 1 and seen[0] == paths.CONFIG_DIR / "params.yaml"
-    assert read_gold("runs", run.run_id)["params_version"][0] == "0"
+    assert read_gold("runs", run.run_id)["params_version"][0] == str(real()["version"])
