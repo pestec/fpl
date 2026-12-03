@@ -17,9 +17,13 @@ Steps are the pipeline's, without writing gold: the two scoring checks
 run with the same seed and n_sims.
 
 `pct_error = (model - reference) / reference` as a fraction (null when the reference is 0);
-`diff = model - reference`. **Report only:** the harness never tunes or writes params. A
-`params_override` (``{"bonus.scale": 0.25}``, existing keys only) is applied to an in-memory
-copy for what-if reporting.
+`diff = model - reference`; `mc_se` = the Monte Carlo standard error of the model value (player
+rows: per-sim points SD / sqrt(n_sims) for the mean, binomial for haul/blank; null for the
+deterministic fixture rates and for the XI). The phase-2 gate is `gate_verdict` (see there).
+
+**Report only:** the harness never tunes or writes params. A `params_override`
+(``{"bonus.scale": 0.25}``, existing keys only) is applied to an in-memory copy for what-if
+reporting.
 
 CLI::
 
@@ -39,6 +43,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import polars as pl
 import yaml
 
@@ -55,7 +60,7 @@ DEFAULT_SILVER = REPO_ROOT / "tests" / "fixtures" / "gw13"
 DEFAULT_REFERENCE = REPO_ROOT / "tests" / "fixtures" / "reference" / "gw13.yaml"
 DEFAULT_N_SIMS = 6000  # the reference's "6,000 runs"
 GAME_CONFIG_FILE = "game_config.json"
-TOLERANCE = 0.05  # "within ~5 %" (docs/phases.md); per-player vs average pending the owner
+TOLERANCE = 0.05  # "within ~5 %" (docs/phases.md); the gate itself is `gate_verdict` below
 
 TABLE_SCHEMA: dict[str, pl.DataType] = {
     "item": pl.Utf8,
@@ -65,6 +70,7 @@ TABLE_SCHEMA: dict[str, pl.DataType] = {
     "reference": pl.Float64,
     "diff": pl.Float64,
     "pct_error": pl.Float64,
+    "mc_se": pl.Float64,
 }
 PLAYER_METRICS = ("mean", "haul_pct", "blank_pct")
 XI_METRICS = ("xi_mean", "xi_mean_no_autosubs", "xi_xpts")
@@ -133,6 +139,7 @@ class ModelRun:
     projections: pl.DataFrame  # gold.projections columns for target_gw
     sim_player: pl.DataFrame  # gold.sim_player columns (single-GW rows)
     squad_gw: SquadGW | None  # target GW of the hold plan (None: no squad in silver)
+    mean_se: dict[int, float]  # player_id -> Monte Carlo standard error of the sim mean
     checked_matches: int  # finished player-matches rebuilt by the scoring check
     seconds: float  # wall time of projection + simulation
 
@@ -163,6 +170,7 @@ def run_model(
     sims: list[PlayerSim] = list(
         simulate_players(res.frame, res.fixture_rates, club_games_played(res.strength), cfg)
     )
+    mean_se = {s.player_id: mc_standard_error(s) for s in sims}
     sim_params = params["sim"]
     sim_player, _ = summarise(
         sims,
@@ -194,15 +202,29 @@ def run_model(
         projections=res.frame,
         sim_player=sim_player,
         squad_gw=squad_gw,
+        mean_se=mean_se,
         checked_matches=checked,
         seconds=time.perf_counter() - started,
     )
 
 
+def mc_standard_error(sim: PlayerSim) -> float:
+    """Standard error of the simulated mean over the whole window: SD of the per-sim points
+    (event points + expected bonus, as `summary.summarise`'s mean) / sqrt(n_sims). Draws are
+    independent across sims, so this is the seed-to-seed SD of the mean."""
+    total = sim.points.sum(axis=0).astype(np.float64)
+    if sim.bonus is not None:
+        total = total + sim.bonus.sum(axis=0)
+    n = total.shape[0]
+    return float(total.std(ddof=1) / np.sqrt(n)) if n > 1 else float("nan")
+
+
 # --- the comparison --------------------------------------------------------------------------
 
 
-def _row(item: str, kind: str, metric: str, model: float | None, ref: float) -> dict:
+def _row(
+    item: str, kind: str, metric: str, model: float | None, ref: float, se: float | None = None
+) -> dict:
     diff = None if model is None else model - ref
     pct = None if model is None or ref == 0 else diff / ref
     return {
@@ -213,6 +235,7 @@ def _row(item: str, kind: str, metric: str, model: float | None, ref: float) -> 
         "reference": float(ref),
         "diff": diff,
         "pct_error": pct,
+        "mc_se": se,
     }
 
 
@@ -245,10 +268,17 @@ def compare(run: ModelRun, reference: Mapping[str, Any], teams: pl.DataFrame) ->
 
     stats = {int(r["player_id"]): r for r in run.sim_player.iter_rows(named=True)}
     for p in reference["players"]:
-        got = stats.get(int(p["player_id"]))
+        pid = int(p["player_id"])
+        got = stats.get(pid)
         for metric in PLAYER_METRICS:
-            model = None if got is None else float(got[metric])
-            rows.append(_row(str(p["name"]), "player", metric, model, p[metric]))
+            model = se = None
+            if got is not None:
+                model = float(got[metric])
+                if metric == "mean":
+                    se = run.mean_se.get(pid)
+                else:  # a share of sims: binomial standard error
+                    se = float(np.sqrt(model * (1.0 - model) / int(got["n_sims"])))
+            rows.append(_row(str(p["name"]), "player", metric, model, p[metric], se))
 
     xi_ref = reference["xi"]["xi_mean_ref"]
     item = f"team {reference['team_id']} XI GW{reference['target_gw']}"
@@ -302,6 +332,135 @@ def reference_check(
         game_config=game_config,
     )
     return compare(run, reference, silver["teams"]), run
+
+
+# --- the phase-2 gate ------------------------------------------------------------------------
+
+FIXTURE_TOL = 0.05  # each fixture goal rate, relative (deterministic: no Monte Carlo noise)
+PLAYER_MAPE_TOL = 0.05  # mean |% error| over the reference players' means
+PLAYER_TARGET = 0.05  # per-player target before the Monte Carlo allowance
+NOISE_Z = 2.0  # allowance in standard errors of the model-minus-reference difference
+XI_TOL = 0.05  # team XI expected points (`xi_mean`), relative
+GATE_MIN_SIMS = DEFAULT_N_SIMS  # the gate is defined at the reference's 6,000 runs
+REF_ROUNDING_PP = 0.005  # reference haul/blank are whole percents: +/- 0.5 pp
+
+
+@dataclass(frozen=True)
+class GateVerdict:
+    """`passed` and why: `reasons` lists every failed check, `notes` the non-gating ones."""
+
+    passed: bool
+    reasons: tuple[str, ...]
+    notes: tuple[str, ...]
+
+    def lines(self) -> list[str]:
+        head = "GATE: PASS" if self.passed else "GATE: FAIL"
+        return (
+            [head] + [f"  fail: {r}" for r in self.reasons] + [f"  note: {n}" for n in self.notes]
+        )
+
+
+def player_cap(reference: float, mc_se: float) -> float:
+    """Per-player limit on |% error| of the mean: `PLAYER_TARGET` + `NOISE_Z` x sqrt(2) x se / ref.
+
+    sqrt(2): the reference is itself a 6,000-run simulation of a similar distribution, so the
+    difference carries the model's Monte Carlo variance twice."""
+    return PLAYER_TARGET + NOISE_Z * np.sqrt(2.0) * mc_se / abs(reference)
+
+
+def gate_verdict(table: pl.DataFrame, *, n_sims: int = DEFAULT_N_SIMS) -> GateVerdict:
+    """The phase-2 gate ("reproduce GW13 within ~5 %", docs/phases.md) on a `compare` table.
+
+    Pass only if every check holds (all at >= `GATE_MIN_SIMS` sims):
+
+    1. **Fixture rates**: every side within 5 % (`FIXTURE_TOL`). They are deterministic, so no
+       allowance.
+    2. **Player means, on average**: mean |% error| over the 15 players <= 5 %
+       (`PLAYER_MAPE_TOL`), the phases.md target read as the average over the reference's
+       players.
+    3. **Player means, each**: |% error| <= `player_cap` = 5 % + 2 x sqrt(2) x se / reference,
+       with `se` the model mean's Monte Carlo standard error (the table's `mc_se`). This is
+       "within 5 % unless Monte Carlo noise can explain the excess". The cap follows only from
+       the 5 % target and the sampling noise; it is not fitted to any player's error.
+    4. **XI**: `xi_mean` within 5 % (`XI_TOL`) of the ~58 (57.7) reference. Noise is
+       negligible here (seed SD 0.18 pts = 0.3 %).
+
+    Haul / blank % are **not gated** (phases.md gates averages); they are compared in
+    percentage points, because a relative error near 0 % is meaningless (Raya haul 0 %, Egan 1 %).
+    A note is added for each one outside 2 x sqrt(2) x binomial se + 0.5 pp (reference rounding).
+
+    Noise measured (T6b, champion params v1, extract, 40 seeds x 6,000 sims): seed SD of a
+    player's mean 0.026-0.073 pts = 0.6-1.8 % of the reference (median 0.9 %); the analytic `se`
+    matches it. So the per-player cap is about 7.2-10 % (Egan, the lowest mean, is the widest).
+    Seed-to-seed the 15-player mean |% error| has SD 0.32 pp (range 3.63-5.07 %), and the max
+    |% error| ranges 9.3-13.8 %; the verdict is taken at the champion seed (`config/team.yaml`),
+    so it is deterministic.
+    """
+    reasons: list[str] = []
+    notes: list[str] = []
+    if n_sims < GATE_MIN_SIMS:
+        reasons.append(f"{n_sims} sims: the gate is defined at >= {GATE_MIN_SIMS}")
+
+    missing = table.filter(pl.col("model").is_null())
+    for r in missing.iter_rows(named=True):
+        reasons.append(f"{r['item']} {r['metric']}: no model value")
+
+    fx = table.filter((pl.col("kind") == "fixture") & pl.col("model").is_not_null())
+    for r in fx.iter_rows(named=True):
+        if abs(r["pct_error"]) > FIXTURE_TOL:
+            reasons.append(
+                f"fixture {r['item']}: {100 * r['pct_error']:+.2f} % "
+                f"(limit {100 * FIXTURE_TOL:.0f} %)"
+            )
+
+    means = table.filter(
+        (pl.col("kind") == "player") & (pl.col("metric") == "mean") & pl.col("model").is_not_null()
+    )
+    if means.height:
+        mape = float(means["pct_error"].abs().mean())
+        if mape > PLAYER_MAPE_TOL:
+            reasons.append(
+                f"player means: mean abs % error {100 * mape:.2f} % "
+                f"(limit {100 * PLAYER_MAPE_TOL:.0f} %)"
+            )
+    for r in means.iter_rows(named=True):
+        if r["mc_se"] is None:
+            reasons.append(f"{r['item']} mean: no Monte Carlo standard error")
+            continue
+        cap = player_cap(r["reference"], r["mc_se"])
+        if abs(r["pct_error"]) > cap:
+            reasons.append(
+                f"{r['item']} mean: {r['model']:.2f} v {r['reference']:.2f}, "
+                f"{100 * r['pct_error']:+.2f} % (cap {100 * cap:.2f} %)"
+            )
+
+    xi = table.filter((pl.col("kind") == "xi") & (pl.col("metric") == "xi_mean"))
+    for r in xi.filter(pl.col("model").is_not_null()).iter_rows(named=True):
+        if abs(r["pct_error"]) > XI_TOL:
+            reasons.append(
+                f"{r['item']}: {r['model']:.2f} v {r['reference']:.1f}, "
+                f"{100 * r['pct_error']:+.2f} % (limit {100 * XI_TOL:.0f} %)"
+            )
+
+    dist = table.filter(
+        (pl.col("kind") == "player")
+        & pl.col("metric").is_in(["haul_pct", "blank_pct"])
+        & pl.col("model").is_not_null()
+    )
+    for metric in ("haul_pct", "blank_pct"):
+        rows = dist.filter(pl.col("metric") == metric)
+        if not rows.height:
+            continue
+        band = NOISE_Z * np.sqrt(2.0) * rows["mc_se"].fill_null(0.0) + REF_ROUNDING_PP
+        outside = rows.filter(rows["diff"].abs() > band)
+        worst = rows.row(int(rows["diff"].abs().arg_max()), named=True)
+        notes.append(
+            f"{metric} (pp, not gated): mean abs diff {100 * rows['diff'].abs().mean():.1f} pp, "
+            f"max {100 * worst['diff']:+.1f} pp ({worst['item']}); "
+            f"{outside.height}/{rows.height} outside the noise band "
+            f"(2 x sqrt(2) x binomial se + 0.5 pp rounding)"
+        )
+    return GateVerdict(passed=not reasons, reasons=tuple(reasons), notes=tuple(notes))
 
 
 # --- report ----------------------------------------------------------------------------------
@@ -392,6 +551,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"{run.checked_matches} player-matches pass the scoring check | {run.seconds:.1f} s"
     )
     for line in summary_lines(table):
+        print(line)
+    print()
+    for line in gate_verdict(table, n_sims=args.sims).lines():
         print(line)
     return 0
 
