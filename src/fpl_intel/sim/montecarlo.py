@@ -25,7 +25,8 @@ player's fixtures):
 - **Clean sheet** = ``N_against == 0`` with ``scoring_thresholds.clean_sheet_minutes``+ minutes;
   **goals conceded** = each goal against counts with probability ``minutes / 90``.
 - **Saves** ``~ Poisson(saves_per90 * minutes / 90)``; **DC** ``~ Bernoulli(min(dc_prob * minutes /
-  90, 1))``; **bonus** = ``bonus_per90 * minutes / 90`` (expected value per minute, PLAN).
+  90, 1))``; **expected bonus** = ``bonus_per90 * minutes / 90`` (expected value per minute,
+  PLAN; ``bonus_per90`` already carries params ``bonus.scale``).
 - **Cards** per appearance: ``Bernoulli(yellow_prob)``, ``Bernoulli(red_prob)``. A yellow in a club
   game numbered below ``rules.cards.yellow_ban_before_club_game`` that takes the season count to
   ``yellow_ban_threshold`` bans the player for the club's next ``yellow_ban_matches`` matches. Reds
@@ -35,8 +36,14 @@ Points per event and the thresholds come from `config/rules.yaml` (`scoring`, ve
 ``game_config.scoring``, and `scoring_thresholds`) read by
 ``fpl_intel.models.scoring.load_scoring``, the loader the projections use, so the simulator and
 ``gold.projections`` score with one table. The 60+ minutes bucket is ``long_play_minutes``.
-A sim's points are integer event points plus the fractional bonus expected
-value; distribution statistics use ``floor`` of that (see ``fpl_intel.sim.summary``).
+**Event points and expected bonus are kept apart** (0.2.0). ``PlayerSim.points`` holds only whole
+event points (appearance, goals, assists, CS, conceded, saves, DC, cards), so every distribution
+statistic (quantiles, haul / blank, histograms) is read off points a player can actually score.
+Bonus is not simulated as an event: ``PlayerSim.bonus`` holds its expected value for the simulated
+minutes, per GW and sim, and only enters means (``mean = mean(points) + mean(bonus)``, see
+``fpl_intel.sim.summary`` and ``fpl_intel.sim.squad``). Adding a fractional constant to every sim
+and flooring would shift the whole distribution: with ``bonus_per90 >= 1`` a 90-minute player
+could never score below 3, i.e. never blank.
 
 Random streams (§9 keyed streams): ``SeedSequence`` treats trailing zero words as absent
 (``[s, f] == [s, f, 0]``), so every key is ``[seed, domain, ...]`` with a fixed length per domain:
@@ -61,7 +68,8 @@ from fpl_intel.models.scoring import Scoring, load_scoring
 log = logging.getLogger("fpl_intel.sim")
 
 # 0.1.1 (T2d): scoring read from rules.yaml `scoring` + `scoring_thresholds` (same numbers)
-MODEL_VERSION = "0.1.1"
+# 0.2.0 (T2f): expected bonus kept out of the per-sim points (distributions use event points only)
+MODEL_VERSION = "0.2.0"
 
 MATCH_MINUTES = 90.0  # length of a match: the per-90 rates' unit
 POSITIONS = ("GKP", "DEF", "MID", "FWD")
@@ -136,7 +144,7 @@ def position_scoring(scoring: Scoring, position: str) -> PositionScoring:
     ):
         if not 1 < minutes <= MATCH_MINUTES:
             raise ValueError(f"scoring_thresholds.{name} must be in (1, 90], got {minutes}")
-    return PositionScoring(
+    table = PositionScoring(
         long_play_minutes=scoring.long_play_minutes,
         clean_sheet_minutes=scoring.clean_sheet_minutes,
         long_play=scoring.long_play,
@@ -152,6 +160,14 @@ def position_scoring(scoring: Scoring, position: str) -> PositionScoring:
         yellow_cards=scoring.yellow_cards,
         red_cards=scoring.red_cards,
     )
+    fractional = [
+        name
+        for name, value in vars(table).items()
+        if isinstance(value, float) and not float(value).is_integer()
+    ]
+    if fractional:
+        raise ValueError(f"{position}: event points must be whole numbers, not {fractional}")
+    return table
 
 
 @dataclass(frozen=True)
@@ -435,14 +451,30 @@ def card_points(yellow: np.ndarray, red: np.ndarray, pts: PositionScoring) -> np
 
 @dataclass
 class PlayerSim:
-    """One player's simulated GWs. Arrays are (len(gws), n_sims); a double GW sums its fixtures."""
+    """One player's simulated GWs. Arrays are (len(gws), n_sims); a double GW sums its fixtures.
+
+    `points` are whole event points only (int64; no bonus). `bonus` is the expected bonus for the
+    simulated minutes (float); it enters means, never distributions. `bonus=None` means none.
+    """
 
     player_id: int
     position: str
     gws: tuple[int, ...]
-    points: np.ndarray  # float: integer event points + expected bonus
+    points: np.ndarray  # int64: whole event points (no bonus)
     minutes: np.ndarray
     events: dict[str, np.ndarray]  # EVENTS -> counts per GW
+    bonus: np.ndarray | None = None  # float: expected bonus for the simulated minutes
+
+    def __post_init__(self) -> None:
+        if self.bonus is None:
+            self.bonus = np.zeros(np.shape(self.points))
+        if np.shape(self.bonus) != np.shape(self.points):
+            raise ValueError(f"player {self.player_id}: bonus and points shapes differ")
+
+    @property
+    def mean_points(self) -> np.ndarray:
+        """Expected points per GW row: event points' mean + expected bonus' mean."""
+        return self.points.mean(axis=1) + self.bonus.mean(axis=1)
 
 
 def _require(df: pl.DataFrame, cols: Iterable[str], name: str) -> None:
@@ -473,7 +505,8 @@ def simulate_player(
             u = availability_rng(seed, gw, player_id).random(n)
             available[gw] = u < float(r["p_available"])
 
-    points = np.zeros((len(gws), n))
+    points = np.zeros((len(gws), n), dtype=np.int64)
+    bonus = np.zeros((len(gws), n))
     minutes_gw = np.zeros((len(gws), n))
     events = {name: np.zeros((len(gws), n), dtype=np.int64) for name in EVENTS}
     yellows = np.full(n, int(rows[0]["yellow_cards_season"]), dtype=np.int64)
@@ -520,10 +553,10 @@ def simulate_player(
             + saves_points(saves, pts)
             + dc_points(dc, pts)
             + card_points(yellow, red, pts)
-            + bonus_points(minutes, float(r["bonus_per90"]))
         )
         i = gw_index[gw]
-        points[i] += fixture_points
+        points[i] += np.rint(fixture_points).astype(np.int64)  # whole: scoring is integer
+        bonus[i] += bonus_points(minutes, float(r["bonus_per90"]))
         minutes_gw[i] += minutes
         for name, value in (
             ("appearances", minutes > 0),
@@ -538,7 +571,7 @@ def simulate_player(
             ("banned", banned),
         ):
             events[name][i] += value
-    return PlayerSim(player_id, position, gws, points, minutes_gw, events)
+    return PlayerSim(player_id, position, gws, points, minutes_gw, events, bonus)
 
 
 def simulate_players(

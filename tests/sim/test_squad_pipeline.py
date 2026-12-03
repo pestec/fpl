@@ -11,8 +11,16 @@ import pytest
 
 from fpl_intel import paths
 from fpl_intel.sim import pipeline
-from fpl_intel.sim.summary import summarise
-from fpl_intel.transform.gold import GoldError, cli, read_gold, read_runs, registry, start_run
+from fpl_intel.sim.summary import captain_multiplier, summarise
+from fpl_intel.transform.gold import (
+    GoldError,
+    cli,
+    provenance,
+    read_gold,
+    read_runs,
+    registry,
+    start_run,
+)
 from tests.sim.conftest import proj_row, projections, rates
 from tests.sim.test_pipeline import VERSIONS, write_silver_goals
 from tests.transform.gold.conftest import NOW, team_strength_frame, write_silver_stub
@@ -179,7 +187,16 @@ def test_squad_draws_equal_the_projection_runs_player_draws(env) -> None:
     ids = [s[0] for s in SQUAD]
     sims, _ = pipeline.squad_player_sims(proj.run_id, ids, proj.gw_from, proj.gw_to, N_SIMS, 13)
     assert sorted(s.player_id for s in sims) == [p for p in ids if p != 15]  # 15: p_available 0
-    mine, mine_hist = summarise(sims, proj.gw_from, proj.gw_to, N_SIMS, 10, 2)
+    assert all(s.bonus.sum() > 0 for s in sims)  # the means compared below include the bonus
+    mine, mine_hist = summarise(
+        sims,
+        proj.gw_from,
+        proj.gw_to,
+        N_SIMS,
+        10,
+        2,
+        captain_mult=captain_multiplier(provenance.load_rules()),
+    )
     theirs = read_gold("sim_player", run_id=proj.run_id).filter(pl.col("player_id").is_in(ids))
     drop = ["run_id", "inputs_hash"]
     key = ["player_id", "gw_from", "gw_to"]
@@ -204,6 +221,7 @@ def test_sim_squad_is_deterministic(env) -> None:
         )
     for ga, gb in zip(ra.gws, rb.gws, strict=True):
         assert np.array_equal(ga.points, gb.points)
+        assert np.array_equal(ga.bonus, gb.bonus)
 
 
 def test_lineup_autosubs_and_armband_in_the_run(env) -> None:

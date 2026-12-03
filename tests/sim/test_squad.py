@@ -17,6 +17,7 @@ from fpl_intel.sim.squad import (
     simulate_squad,
     summarise_squad,
     xi_points,
+    xi_weights,
 )
 from fpl_intel.sim.summary import hist_totals_ok
 
@@ -180,6 +181,31 @@ def test_without_autosubs_nobody_comes_on() -> None:
     assert score(pts, mins) == score(pts, mins, autosubs=False) + 5 + 2  # MID 12, DEF 6
 
 
+def test_xi_weights_hand_checked() -> None:
+    mult = FORMATION.captain_multiplier
+    # everyone plays: XI 1, bench 0, captain x multiplier
+    _, mins = scenario()
+    w = xi_weights(mins, POS, LINEUP, FORMATION)[:, 0]
+    expected = np.zeros(15)
+    expected[list(LINEUP.xi)] = 1.0
+    expected[idx(13)] = mult
+    assert w.tolist() == expected.tolist()
+    # captain 13 and MID 9 out: MID 12 and DEF 6 come on, vice 8 takes the armband
+    _, mins = scenario(blank={13, 9})
+    w = xi_weights(mins, POS, LINEUP, FORMATION)[:, 0]
+    assert w[idx(13)] == 0 and w[idx(9)] == 0
+    assert w[idx(12)] == 1 and w[idx(6)] == 1 and w[idx(7)] == 0 and w[idx(2)] == 0
+    assert w[idx(8)] == mult
+    assert w.sum() == 10 + mult  # 11 on the pitch, one of them with the armband
+    # without autosubs the starters keep their slot (0 minutes) and nobody comes on
+    w0 = xi_weights(mins, POS, LINEUP, FORMATION, autosubs=False)[:, 0]
+    assert w0[idx(12)] == 0 and w0[idx(6)] == 0 and w0[idx(9)] == 1
+    # xi_points is the weighted sum
+    pts, mins = scenario({8: 7.0, 12: 5.0}, blank={13, 9})
+    w = xi_weights(mins, POS, LINEUP, FORMATION)
+    assert score(pts, mins) == float((w * pts).sum())
+
+
 def test_vectorised_columns_are_independent_scenarios() -> None:
     cases = [scenario({13: 9.0}), scenario({12: 5.0, 6: 3.0}, blank={3}), scenario(blank={1, 2})]
     pts = np.hstack([c[0] for c in cases])
@@ -196,8 +222,10 @@ def squad_frame() -> pl.DataFrame:
     return pl.DataFrame({"player_id": pl.Series(IDS, dtype=pl.Int32), "position": POS})
 
 
-def player_sim(pid: int, gws: tuple[int, ...], points: np.ndarray, minutes: np.ndarray):
-    return PlayerSim(pid, POS[idx(pid)], gws, points, minutes, events={})
+def player_sim(
+    pid: int, gws: tuple[int, ...], points: np.ndarray, minutes: np.ndarray, bonus=None
+) -> PlayerSim:
+    return PlayerSim(pid, POS[idx(pid)], gws, points, minutes, events={}, bonus=bonus)
 
 
 def test_double_gameweek_sums_fixtures_and_a_blank_player_is_subbed() -> None:
@@ -241,9 +269,17 @@ def test_unsimulated_starter_counts_as_not_playing() -> None:
 def test_summary_rows_hist_and_horizon() -> None:
     n = 5
     xpts = pl.DataFrame({"player_id": IDS * 2, "gw": [13] * 15 + [14] * 15, "xpts": [1.0] * 30})
-    base = np.array([0.0, 1.0, 2.0, 3.0, 4.0]) / 11  # fractional bonus-like values
+    base = np.array([0, 1, 2, 3, 4])  # whole event points
+    bonus = np.array([0.0, 1.0, 2.0, 3.0, 4.0]) / 11  # fractional expected bonus
     sims = [
-        player_sim(p, (13, 14), np.vstack([base + 1, base + 2]), np.full((2, n), 90.0)) for p in IDS
+        player_sim(
+            p,
+            (13, 14),
+            np.vstack([base + 1, base + 2]),
+            np.full((2, n), 90.0),
+            np.vstack([bonus, bonus]),
+        )
+        for p in IDS
     ]
     result = simulate_squad(squad_frame(), xpts, sims, 13, 14, n, FORMATION)
     sim_squad, sim_hist = summarise_squad(result, 42, n)
@@ -254,10 +290,19 @@ def test_summary_rows_hist_and_horizon() -> None:
         assert row["delta_vs_hold_mean"] is None and row["beats_hold_pct"] is None
         assert row["worse_than_hold_pct"] is None and row["hit_cost"] == 0
         assert row["net_after_hits_mean"] == row["xi_mean"]
-    gw13 = result.gws[0].points
-    assert sim_squad["xi_mean"][0] == pytest.approx(gw13.mean())
-    ints = np.floor(gw13 + 1e-9)
-    assert sim_squad["xi_p50"][0] == np.quantile(ints, 0.5, method="inverted_cdf")
+    gw13 = result.gws[0]
+    assert sim_squad["xi_mean"][0] == pytest.approx(gw13.points.mean() + gw13.bonus.mean())
+    assert sim_squad["xi_mean"][0] == pytest.approx(gw13.mean)
+    # quantiles from the XI event points only: 12 shares (11 + captain) of base + 1
+    mult = FORMATION.captain_multiplier
+    assert np.allclose(gw13.points, (10 + mult) * (base + 1))
+    assert np.allclose(gw13.bonus, (10 + mult) * bonus)
+    assert sim_squad["xi_p50"][0] == np.quantile(gw13.points, 0.5, method="inverted_cdf")
+    assert sim_squad["xi_p50"][0] == (10 + mult) * 3
+    horizon = sim_squad["xi_mean"][2]
+    assert horizon == pytest.approx(sim_squad["xi_mean"][0] + sim_squad["xi_mean"][1])
+    h13 = sim_hist.filter(pl.col("gw_from") == 13, pl.col("gw_to") == 13).sort("bin")
+    assert h13["bin"].to_list() == ((10 + mult) * (base + 1)).astype(int).tolist()
     assert sim_squad["xi_p10"][2] <= sim_squad["xi_p50"][2] <= sim_squad["xi_p90"][2]
     assert set(sim_hist["subject_id"]) == {"42:hold"}
     assert set(sim_hist["basis"]) == {"xi"} and set(sim_hist["subject_type"]) == {"squad"}
@@ -274,6 +319,56 @@ def test_summary_rows_hist_and_horizon() -> None:
         FORMATION,
     )
     assert summarise_squad(one, 42, n)[0].height == 1
+
+
+def test_xi_mean_includes_expected_bonus_with_the_captains_multiplied() -> None:
+    n = 3
+    mult = FORMATION.captain_multiplier
+    xpts = pl.DataFrame(
+        {
+            "player_id": IDS,
+            "gw": [13] * 15,
+            "xpts": [30.0 if pid == 13 else float(20 - pid) for pid in IDS],
+        }
+    )
+    # everyone plays 90 and scores 2 event points; expected bonus = player id / 10
+    sims = [
+        player_sim(p, (13,), np.full((1, n), 2), np.full((1, n), 90.0), np.full((1, n), p / 10))
+        for p in IDS
+    ]
+    result = simulate_squad(squad_frame(), xpts, sims, 13, 13, n, FORMATION)
+    (gw,) = result.gws
+    xi_ids = gw.ids(gw.lineup.xi)
+    captain = gw.player_ids[gw.lineup.captain]
+    # 5-4-1: GKP 1, DEF 3-7, MID 8-11, FWD 13 (captain); bench GKP 2, MID 12, FWD 14, 15
+    assert sorted(xi_ids) == [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13] and captain == 13
+    exp_bonus = sum(p / 10 for p in xi_ids) + (mult - 1) * captain / 10
+    assert gw.bonus == pytest.approx(np.full(n, exp_bonus))
+    assert gw.points.tolist() == [(10 + mult) * 2] * n  # whole event points, no bonus
+    sim_squad, sim_hist = summarise_squad(result, 42, n)
+    assert sim_squad["xi_mean"][0] == pytest.approx((10 + mult) * 2 + exp_bonus)
+    assert sim_squad["xi_p10"][0] == sim_squad["xi_p90"][0] == (10 + mult) * 2
+    assert sim_hist["bin"].to_list() == [int((10 + mult) * 2)]
+
+    # captain out: the vice's bonus is multiplied, the sub's bonus counts
+    sims = [
+        player_sim(
+            p,
+            (13,),
+            np.full((1, n), 0 if p == captain else 2),
+            np.full((1, n), 0.0 if p == captain else 90.0),
+            np.full((1, n), 0.0 if p == captain else p / 10),
+        )
+        for p in IDS
+    ]
+    (gw,) = simulate_squad(squad_frame(), xpts, sims, 13, 13, n, FORMATION).gws
+    vice = gw.player_ids[gw.lineup.vice]
+    sub = 14  # MID 12 would leave no FWD, so the first valid bench player is FWD 14
+    assert vice == 1 and gw.ids(gw.lineup.bench) == [2, 12, 14, 15]
+    exp_bonus = sum(p / 10 for p in xi_ids if p != captain) + sub / 10 + (mult - 1) * vice / 10
+    assert gw.bonus == pytest.approx(np.full(n, exp_bonus))
+    assert gw.mean == pytest.approx((10 + mult) * 2 + exp_bonus)
+    assert gw.mean_no_autosubs == pytest.approx((9 + mult) * 2 + exp_bonus - sub / 10)
 
 
 def test_simulate_squad_rejects_outsiders() -> None:

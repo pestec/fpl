@@ -31,7 +31,7 @@ from fpl_intel.models.player_points.attack import assist_rate
 from fpl_intel.paths import silver_dir
 from fpl_intel.sim.montecarlo import MODEL_VERSION, PlayerSim, sim_config, simulate_players
 from fpl_intel.sim.squad import Formation, SquadSim, simulate_squad, summarise_squad
-from fpl_intel.sim.summary import hist_totals_ok, integer_points, summarise
+from fpl_intel.sim.summary import captain_multiplier, hist_totals_ok, integer_points, summarise
 from fpl_intel.transform.gold import provenance
 from fpl_intel.transform.gold.runs import GoldError, RunContext, read_gold, read_runs
 
@@ -79,11 +79,12 @@ def sim_players(run: RunContext) -> None:
     projections = staged_table(run, "projections")
     rates = staged_table(run, "fixture_rates")
     strength = staged_table(run, "team_strength")
+    rules = provenance.load_rules()
     cfg = sim_config(
         run.n_sims,
         run.seed,
         silver_assist_rate(run.as_of_gw),
-        provenance.load_rules(),
+        rules,
         provenance.load_params(),
     )
 
@@ -95,7 +96,13 @@ def sim_players(run: RunContext) -> None:
         cfg,
     )
     sim_player, sim_hist = summarise(
-        sims, run.gw_from, run.gw_to, cfg.n_sims, run.haul_min_pts, run.blank_max_pts
+        sims,
+        run.gw_from,
+        run.gw_to,
+        cfg.n_sims,
+        run.haul_min_pts,
+        run.blank_max_pts,
+        captain_mult=captain_multiplier(rules),
     )
     if not hist_totals_ok(sim_hist, cfg.n_sims):
         raise GoldError(f"sim_hist counts do not sum to n_sims={cfg.n_sims}")
@@ -207,8 +214,8 @@ def log_first_gw(result: SquadSim, team_id: int, names: dict[int, str]) -> None:
         "p10 %d, p90 %d",
         team_id,
         gw.gw,
-        gw.points.mean(),
-        gw.points_no_autosubs.mean(),
+        gw.mean,
+        gw.mean_no_autosubs,
         float(gw.xpts[list(lu.xi)].sum() + gw.xpts[lu.captain]),
         int(q[0]),
         int(q[1]),

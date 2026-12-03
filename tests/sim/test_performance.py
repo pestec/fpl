@@ -6,8 +6,9 @@ import time
 
 import pytest
 
+from fpl_intel.models.config import load_rules
 from fpl_intel.sim import montecarlo as mc
-from fpl_intel.sim.summary import hist_totals_ok, summarise
+from fpl_intel.sim.summary import captain_multiplier, hist_totals_ok, summarise
 from tests.sim.conftest import config, proj_row, projections, rates
 
 N_SIMS = 5_000
@@ -75,7 +76,9 @@ def test_5000_sims_700_players_6_gws_within_target() -> None:
     start = time.perf_counter()
     sims = list(mc.simulate_players(proj, fx, played, cfg))
     simulated = time.perf_counter() - start
-    sim_player, sim_hist = summarise(sims, GWS.start, GWS.stop - 1, N_SIMS, 10, 2)
+    sim_player, sim_hist = summarise(
+        sims, GWS.start, GWS.stop - 1, N_SIMS, 10, 2, captain_mult=captain_multiplier(load_rules())
+    )
     total = time.perf_counter() - start
     print(
         f"\nsim {N_SIMS} x {len(sims)} players x 6 GWs: "

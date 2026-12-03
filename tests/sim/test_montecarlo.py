@@ -155,7 +155,8 @@ def test_mean_points_match_the_analytic_expectation_for_a_midfielder() -> None:
             red_prob=red,
         )
     ]
-    pts = run(rows)[1].points[0]
+    sim = run(rows)[1]
+    pts = sim.points[0] + sim.bonus[0]
     expected = (
         2
         + 5 * s * LAM_H
@@ -167,6 +168,48 @@ def test_mean_points_match_the_analytic_expectation_for_a_midfielder() -> None:
         - 3 * red
     )
     assert abs(pts.mean() - expected) < tol(pts.std())
+    assert sim.mean_points[0] == pytest.approx(pts.mean())
+
+
+# --- event points vs expected bonus (T2f) ---------------------------------------------------
+
+
+def test_points_are_whole_event_points_and_bonus_is_kept_apart() -> None:
+    rows = [proj_row(1, 100, 11, 1, xg_share=0.3, xa_share=0.2, dc_prob=0.3, bonus_per90=0.7)]
+    sim = run(rows, n=2000)[1]
+    assert sim.points.dtype == np.int64
+    # bonus = bonus_per90 x minutes / 90 per sim, nothing else
+    assert np.allclose(sim.bonus, 0.7 * sim.minutes / 90)
+    # the event points alone are the components' sum (no bonus in them)
+    pts = mc.position_scoring(config().scoring, "MID")
+    ev = sim.events
+    rebuilt = (
+        mc.appearance_points(sim.minutes, pts)
+        + mc.goal_points(ev["goals"], pts)
+        + mc.assist_points(ev["assists"], pts)
+        + mc.clean_sheet_points(ev["clean_sheets"].astype(bool), pts)
+        + mc.goals_conceded_points(ev["conceded"], pts)
+        + mc.dc_points(ev["dc"].astype(bool), pts)
+    )
+    assert np.array_equal(sim.points, rebuilt)
+
+
+def test_a_high_bonus_player_with_certain_90_minutes_can_still_blank() -> None:
+    # bonus_per90 >= 1: before T2f every sim was 2 + 1.2 -> floor 3, so never a blank (<= 2)
+    rows = [proj_row(1, 100, 11, 1, position="FWD", xg_share=0.2, bonus_per90=1.2)]
+    sim = run(rows, n=5000)[1]
+    assert (sim.minutes == 90).all()
+    blank = (sim.points[0] <= 2).mean()
+    # a FWD playing 90 blanks iff he neither scores nor assists: P = exp(-0.2 * LAM_H)
+    assert blank == pytest.approx(math.exp(-0.2 * LAM_H), abs=0.03)
+    assert np.allclose(sim.bonus, 1.2)
+
+
+def test_fractional_event_points_are_refused() -> None:
+    from dataclasses import replace
+
+    with pytest.raises(ValueError, match="whole"):
+        mc.position_scoring(replace(config().scoring, assists=2.5), "MID")
 
 
 def test_goalkeeper_saves_mean() -> None:
@@ -233,6 +276,7 @@ def test_double_gameweek_is_the_sum_of_its_fixtures() -> None:
     b = run([proj_row(1, 101, 11, 1, **kw)], fx, played, n=500)[1]
     assert both.gws == (11,)
     assert np.array_equal(both.points[0], a.points[0] + b.points[0])
+    assert np.allclose(both.bonus[0], a.bonus[0] + b.bonus[0])
     assert np.array_equal(both.events["goals"][0], a.events["goals"][0] + b.events["goals"][0])
 
 
@@ -282,6 +326,7 @@ FX2 = rates([(100, 11, 1, 2, 1.6, 1.0), (110, 12, 2, 1, 1.2, 1.3)])
 def _assert_same(a: mc.PlayerSim, b: mc.PlayerSim) -> None:
     assert a.gws == b.gws
     assert np.array_equal(a.points, b.points) and np.array_equal(a.minutes, b.minutes)
+    assert np.array_equal(a.bonus, b.bonus)
     assert all(np.array_equal(a.events[k], b.events[k]) for k in mc.EVENTS)
 
 
