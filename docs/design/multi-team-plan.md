@@ -4,7 +4,8 @@
 
 **Status: planning document.** The code refactor (§4–§9, with 312597 as the default team) is phase 2
 task T0 (`docs/tasks/phase-2.md`); it does not depend on the wording changes below. The edits to
-`CLAUDE.md` and `docs/PLAN.md` (§14) are **proposed only**: the owner approves and applies them. The
+`CLAUDE.md` and `docs/PLAN.md` (§14) were **approved by the owner on 2026-12-03** (M4). The
+`docs/PLAN.md` part is applied; the `CLAUDE.md` part is applied by the owner (tech-lead does not edit it). The
 v2 UI impacts (§11) are folded into `docs/design/ui-spec.md` and `docs/design/migration-plan.md`
 when phase 5 starts. Accounts and subscriptions (§12) are not designed here; only their risks are.
 
@@ -228,7 +229,7 @@ starts; D2 is editing ui-spec §2/§11 now, so nothing is changed there today):
   already in bronze (cost ~16–41 requests each)? Proposed default: only the default team plus `TEAM`.
 - **M3 Table names.** Keep `my_entry_gw` / `my_squad` (T0 proposal) or rename to `entry_gw` /
   `entry_squad` in a later task?
-- **M4 Approve the `CLAUDE.md` and `docs/PLAN.md` edits in §14** (you apply them).
+- **M4 Approve the `CLAUDE.md` and `docs/PLAN.md` edits in §14.** **Decided 2026-12-03: approved.**
 
 ## 14. Proposed edits to `CLAUDE.md` and `docs/PLAN.md` (not applied)
 

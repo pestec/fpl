@@ -17,6 +17,15 @@ Template:
 
 ---
 
+## 2026-12-03 — Owner decisions (multi-team wording, admin_entry history)
+- Agent(s): owner (decisions), tech-lead (recorded them).
+- M4 approved: the `docs/PLAN.md` wording from `docs/design/multi-team-plan.md` §14 is applied (scope =
+  any team id, default 312597; data-source row uses `{team_id}`). The `CLAUDE.md` part is approved but
+  is outside `docs/`, so the owner applies it (patch saved by tech-lead, `git apply --check` clean).
+- `admin_entry` history (T1 commit a015139): owner keeps the real values in git history; no history
+  rewrite. Silver already writes 0 for private leagues. Closed.
+- Phase 2: T0a and T0c delegated in parallel (see `docs/tasks/phase-2.md` Status).
+
 ## 2026-12-03 — Phase 1 — GATE passed
 - Branch / commits: main at 2448ca2 (live run); recorded on main after 69dfac8.
 - Agent(s): ops-runner (live run), qa-reviewer (gate review: PASS). Evidence relayed to tech-lead by

@@ -6,7 +6,7 @@ Dec 1, 2026 · @Cosmin Peste
 
 Build a local platform that turns everything this season's FPL analysis used into one repeatable weekly run. It outputs a transfer plan, a captain, a lineup and a chip call, then scores its own predictions after each gameweek and adjusts itself.
 
-**Scope (v1):** team 312597 only, GW-by-GW, from data ingestion to a recommendation report. No automatic transfers: the platform recommends and you click.
+**Scope (v1):** any FPL team id the user enters (default and test team 312597), GW-by-GW for every gameweek of the season, from data ingestion to a recommendation report. Shared data is fetched once; per-team data is keyed by team id (see `docs/design/multi-team-plan.md`). GW13 and GW19 appear in this plan as reference points (the recorded test week and the first chip-set expiry), not as the only weeks the platform serves. Accounts and subscriptions are a later phase that needs its own terms and hosting decisions. No automatic transfers: the platform recommends and you click.
 
 **Principles**
 
@@ -63,7 +63,7 @@ The FPL API is the backbone and needs no login for everything except your own pe
 | FPL fixtures | Every fixture, kickoff, FDR, results | `/api/fixtures/` | Daily |
 | FPL player history | Per-match minutes, goals, assists, xG, xA, xGC, bonus, BPS, saves, defensive contribution, cards | `/api/element-summary/{id}/` (about 460 calls) | After each gameweek |
 | FPL live gameweek | Live points per player | `/api/event/{gw}/live/` | During and after the gameweek |
-| Your team | Picks, bank, value, transfers, chips, rank history | `/api/entry/312597/...` (`event/{gw}/picks`, `transfers`, `history`) | After each deadline and gameweek |
+| Your team (any team id; default 312597) | Picks, bank, value, transfers, chips, rank history | `/api/entry/{team_id}/...` (`event/{gw}/picks`, `transfers`, `history`) | After each deadline and gameweek |
 | Top 100 | Overall standings, then each manager's picks, captain, chips, transfers | `/api/leagues-classic/314/standings/` + entry endpoints | After each deadline (transfers show only then) |
 | FPL Joe | Betting-market team goals and clean sheet % per fixture | fpljoe.com (rendered page) | Deadline day |
 | FBref | Shots and shots on target per 90 | fbref.com shooting table | Weekly |
@@ -123,7 +123,7 @@ Claude Code runs inside VS Code through its extension and works from a `CLAUDE.m
 **`CLAUDE.md` should state**
 
 - The goal and the medallion layout (bronze is append-only; silver and gold are rebuilt from it).
-- Team id 312597, the FPL rules that matter (3 per club, sell price = purchase + half the rise, free transfers bank to 5, 5 yellows before a club's 19th game = 1-match ban, first chip set expires after GW19).
+- The default team id (312597; any team id can be passed with `TEAM=<id>`), the FPL rules that matter (3 per club, sell price = purchase + half the rise, free transfers bank to 5, 5 yellows before a club's 19th game = 1-match ban, first chip set expires after GW19).
 - Commands: `make ingest`, `make build`, `make project`, `make sim`, `make report`, `make grade`.
 - Never make transfers or log in to FPL; never hard-code a player's numbers; every model change comes with a backtest.
 
@@ -158,7 +158,7 @@ fpl-intel/
 │   ├── skills/news-extract/
 │   └── settings.json    # hooks: run pytest after model edits
 ├── config/
-│   ├── team.yaml        # team id 312597, risk appetite
+│   ├── team.yaml        # default team id (312597), risk appetite
 │   └── params.yaml      # tuned parameters, versioned
 ├── data/                # git-ignored
 │   ├── bronze/{source}/{gw}/{timestamp}.json
@@ -181,7 +181,7 @@ fpl-intel/
 
 ## Build phases
 
-About seven weeks of evenings gets you a working, self-grading platform before the GW19 chip deadline; phase 4 is the one that makes it "get smarter".
+About seven weeks of evenings gets you a working, self-grading platform before the GW19 chip deadline; phase 4 is the one that makes it "get smarter". GW19 is a target date for this season (the first chip set expires after it), not a limit: the platform runs every gameweek before and after it.
 
 &#91;embedded content: roadmap · 5 phases, each with its acceptance gate\]
 
@@ -192,7 +192,7 @@ Each phase ends at its gate: don't start the next phase until the test or measur
 Paste these into Claude Code in VS Code one at a time, and review each result before the next. Start each in plan mode (Shift+Tab) so you approve the plan first.
 
 1. **Scaffold.** "Create a Python project called fpl-intel using uv, with the folder structure in this plan, a Makefile, pytest and ruff. Write CLAUDE.md with the goal, FPL rules and commands from this plan. Don't write any model code yet."
-2. **Ingest.** "Build `ingest/fpl_api.py`: fetch bootstrap-static, fixtures, every player's element-summary, and team 312597's picks, transfers and history. Throttle to 2 requests a second with retries. Save raw JSON to `data/bronze/fpl/{gw}/{timestamp}/`. Add `make ingest` and a test with a recorded sample."
+2. **Ingest.** "Build `ingest/fpl_api.py`: fetch bootstrap-static, fixtures, every player's element-summary, and the picks, transfers and history of the team id given (default 312597). Throttle to 2 requests a second with retries. Save raw JSON to `data/bronze/fpl/{gw}/{timestamp}/`. Add `make ingest` and a test with a recorded sample."
 3. **Silver.** "Build bronze-to-silver transforms into Parquet and DuckDB: players, teams, fixtures, player\_gw (one row per player per match), team\_gw, my\_squad (with purchase and sell prices), prices\_daily. Validate with pandera and test row counts."
 4. **Team ratings and projections.** "Implement `team_strength.py` and `player_points.py` exactly as the 'What the current model uses' table describes, each points component a separate tested function. Output projections for the next 6 GWs to `gold.projections` with a model version."
 5. **Simulator.** "Implement `sim/montecarlo.py`: per fixture Poisson goals, goals and assists assigned by xG/xA share, minutes and yellow cards rolled, 5-card bans applied. Return per-player points distributions; seed-controlled and vectorised with NumPy."
@@ -261,7 +261,7 @@ Show me the plan first.
 5. **Review and approve** the plan, let it write the files, then commit: `git add -A && git commit -m "bootstrap agents"`.
 6. **Start the tech lead.** Exit, then run `claude --agent tech-lead` and say: *"Start phase 1 of docs/PLAN.md. Write the task file and contracts, delegate, review, and stop at the phase 1 gate."*
 7. **Check each gate yourself.** Read `docs/progress.md` and the diff, run `make test`, merge, push to GitHub, then tell it to start the next phase. Phases 1–5 take about seven weeks of evenings.
-8. **Validate against this chat.** At the phase 2 gate, ask the lead to reproduce this week's GW13 numbers (for example Haaland, Tavernier and Jacquet averages); within about 5% means the model was rebuilt correctly.
+8. **Validate against this chat.** At the phase 2 gate, ask the lead to reproduce this week's GW13 numbers (GW13 is the reference week because its inputs are recorded; the platform itself runs every GW) (for example Haaland, Tavernier and Jacquet averages); within about 5% means the model was rebuilt correctly.
 
 ## Running on its own
 

@@ -169,4 +169,8 @@ fixtures count derived from teams.
   - **T0c — phase-1 findings** (work items 5, 6): `.gitkeep` survives the swap; fixture count from
     teams. Small and independent; can run in parallel with T0a (touches only `build.py` swap block
     and `silver/fixtures.py`; whichever merges second merges `main` first).
+- 2026-12-03 (owner): go for T0a and T0c in parallel. T0a: the agent first commits the partial
+  work as a WIP commit (kept in history so T0b can recover the silver edits from it), then either
+  finishes the silver edits (only if green) or reverts them in a separate commit. T0c branches from
+  `main` in a fresh worktree. The empty `phase2-t0-team-id` worktree is to be removed.
 - C2, T1–T5: not started.
