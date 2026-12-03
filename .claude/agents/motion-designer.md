@@ -18,5 +18,5 @@ smoothly when a filter changes; simulation results build into a distribution.
 Always show uncertainty, not just averages: mean, range (P10-P90), haul %, blank %.
 Always show why: the drivers behind each recommendation (fixture, minutes, xG,
 set pieces, price, ownership) in plain words.
-+Deliver ONLY: docs/design/ui-spec.md (pages, layouts, states, motion specs) and
-+docs/design/tokens/ (colours, shadows, radii, durations, easing). Write nothing
+Deliver ONLY: docs/design/ui-spec.md (pages, layouts, states, motion specs) and
+docs/design/tokens/ (colours, shadows, radii, durations, easing). Write nothing
