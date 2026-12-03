@@ -233,3 +233,9 @@ fixtures count derived from teams.
     `make repro`. Rogers and any other misses explained, not tuned away.
 - 2026-12-03 (owner): the ~58 XI reference is the **post-transfer squad** (Calafiori→Jacquet, with
   Bentley), i.e. silver `my_squad` as used by T5. T6b proceeds once T6a reports.
+- T6b hit the 40-turn limit after items 1–3 (params v1: `bonus.scale: 0`,
+  `share_denominator: team_strength`, evidence comments; tests updated). Uncommitted `gate_verdict`
+  work preserved unchanged by tech-lead as WIP 49f50bf on `worktree-agent-a111cb71f1bdfa472`.
+  **T6b-finish** (quant) merges that branch and does items 4–5 only. The QA follow-ups (item 6:
+  extract size bound ~100 KB, extract script default path from the repo root, `holdout.py`
+  residual-leak docstring) move to a small **T6c** after T6b merges.
