@@ -153,5 +153,20 @@ fixtures count derived from teams.
   the owner.
 
 ## Status
-- T0: delegated to backend-engineer (2026-12-03).
+- T0: first attempt (backend-engineer, 2026-12-03) hit its 40-turn limit with **uncommitted** partial
+  work in worktree `.claude/worktrees/agent-ac4ed4eb6f1505110` (branch
+  `worktree-agent-ac4ed4eb6f1505110`, no commits): resolver/config, ingest + bronze manifest, build
+  `--team`, `_entry`/`my_entry_gw`/`my_squad` edits, new `silver/entries.py`, synthetic team
+  `tests/fixtures/fpl/api/entry/99000001/` + generator, ingest tests. Not reviewed. The pre-created
+  worktree `.claude/worktrees/phase2-t0-team-id` (branch `phase2-t0-team-id`) is empty and unused.
+- **T0 is split** (too large for one session), each its own delegation, reviewed and merged in order:
+  - **T0a — resolver + ingest** (work items 1, 2, 4-ingest): continue in the agent worktree above;
+    first commit the partial work as-is on its branch, then finish and test only resolver, ingest
+    modes, manifest v2, `teams_in_bronze`, Makefile `ingest`/`ingest-team`. Silver edits from the
+    partial work are either finished only if already green or moved out (stashed into T0b).
+  - **T0b — silver per team** (work item 3, Makefile `build`): PKs, per-team checks, `entries`,
+    skip rule, `--team` on build, `data_access` team argument, two-team silver tests.
+  - **T0c — phase-1 findings** (work items 5, 6): `.gitkeep` survives the swap; fixture count from
+    teams. Small and independent; can run in parallel with T0a (touches only `build.py` swap block
+    and `silver/fixtures.py`; whichever merges second merges `main` first).
 - C2, T1–T5: not started.
