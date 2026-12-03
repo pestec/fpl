@@ -1,5 +1,5 @@
-"""Registry of pipeline steps (`project`, `sim`) so `make project` / `make sim` need no imports of
-model modules that may not exist yet.
+"""Registry of pipeline steps so the make targets need no imports of model modules that may not
+exist yet. Steps: `project`, `sim_players` run in a projection run, `sim_squad` in a decision run.
 
 A step is `fn(run: RunContext) -> None`: it reads silver / earlier gold, computes with
 `run.as_of_gw`, `run.target_gw`, `run.gw_from..gw_to`, `run.n_sims`, `run.seed`, and calls
@@ -17,7 +17,8 @@ from dataclasses import dataclass
 # step -> (module, function). Modules are looked up lazily; absent = "not implemented yet".
 STEP_TARGETS: dict[str, tuple[str, str]] = {
     "project": ("fpl_intel.models.pipeline", "project"),
-    "sim": ("fpl_intel.sim.pipeline", "sim"),
+    "sim_players": ("fpl_intel.sim.pipeline", "sim_players"),  # projection run, after project
+    "sim_squad": ("fpl_intel.sim.pipeline", "sim_squad"),  # decision run, one per team
 }
 
 

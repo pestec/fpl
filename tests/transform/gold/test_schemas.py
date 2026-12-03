@@ -123,9 +123,9 @@ def test_nullable_prob_columns_allow_null_and_check_range() -> None:
         "gw_from": 13,
         "gw_to": 18,
         "xi_mean": 50.0,
-        "p10": 40.0,
-        "p50": 50.0,
-        "p90": 60.0,
+        "xi_p10": 40.0,
+        "xi_p50": 50.0,
+        "xi_p90": 60.0,
         "delta_vs_hold_mean": None,
         "beats_hold_pct": None,
         "worse_than_hold_pct": None,
@@ -143,3 +143,183 @@ def test_nullable_prob_columns_allow_null_and_check_range() -> None:
 def test_position_choices() -> None:
     spec = ALL_TABLES["projections"]
     assert spec.by_name["position"].choices == ("GKP", "DEF", "MID", "FWD")
+
+
+# --- v0.2 columns and sanity checks ---------------------------------------------------------
+
+
+def runs_row(**override) -> pl.DataFrame:
+    from datetime import UTC, date, datetime
+
+    spec = ALL_TABLES["runs"]
+    now = datetime(2026, 12, 3, tzinfo=UTC)
+    row = {
+        "run_id": "r",
+        "run_kind": "projection",
+        "team_id": None,
+        "projection_run_id": None,
+        "as_of_gw": 12,
+        "target_gw": 13,
+        "gw_from": 13,
+        "gw_to": 18,
+        "status": "complete",
+        "created_at": now,
+        "model_versions": "{}",
+        "model_role": "champion",
+        "params_version": "0",
+        "rules_season": "2026-27",
+        "inputs_hash": "h",
+        "silver_built_at": now,
+        "silver_bootstrap_run_ts": "t",
+        "availability_snapshot": date(2026, 12, 3),
+        "availability_note": None,
+        "n_sims": 0,
+        "seed": 13,
+        "haul_min_pts": 10,
+        "blank_max_pts": 2,
+        "captain_threshold_basis": "player",
+        "git_commit": None,
+        "logged_at": None,
+    }
+    row.update(override)
+    return pl.DataFrame([row], schema=spec.schema)
+
+
+def test_runs_accepts_availability_columns_and_rejects_bad_note() -> None:
+    spec = ALL_TABLES["runs"]
+    assert spec.by_name["availability_snapshot"].dtype == pl.Date
+    assert spec.by_name["availability_snapshot"].nullable
+    assert spec.by_name["availability_note"].nullable
+    validate(spec, runs_row())
+    validate(spec, runs_row(availability_snapshot=None, availability_note="after_deadline"))
+    with pytest.raises(GoldValidationError, match="value not allowed"):
+        validate(spec, runs_row(availability_note="late"))
+    with pytest.raises(GoldValidationError, match="missing columns"):
+        validate(spec, runs_row().drop("availability_note"))
+
+
+def test_runs_gw_from_must_not_exceed_gw_to() -> None:
+    spec = ALL_TABLES["runs"]
+    validate(spec, runs_row(gw_from=38, gw_to=38))
+    with pytest.raises(GoldValidationError, match="gw_from <= gw_to"):
+        validate(spec, runs_row(gw_from=19, gw_to=18))
+
+
+def test_team_strength_has_league_avg_goals() -> None:
+    spec = ALL_TABLES["team_strength"]
+    assert spec.by_name["league_avg_goals"].dtype == pl.Float64
+    with pytest.raises(GoldValidationError, match="missing columns"):
+        validate(spec, good_team_strength().drop("league_avg_goals"))
+    with pytest.raises(GoldValidationError, match="NaN"):
+        validate(
+            spec,
+            good_team_strength().with_columns(league_avg_goals=pl.lit(float("nan"))),
+        )
+
+
+def test_projections_has_v02_rate_columns() -> None:
+    from tests.transform.gold.conftest import projections_frame
+
+    spec = ALL_TABLES["projections"]
+    for name in ("saves_per90", "bonus_per90", "dc_prob", "yellow_prob", "red_prob"):
+        assert spec.by_name[name].dtype == pl.Float64, name
+    assert spec.by_name["yellow_cards_season"].dtype == pl.Int32
+    good = full("projections", projections_frame())
+    validate(spec, good)
+    with pytest.raises(GoldValidationError, match="missing columns"):
+        validate(spec, good.drop("yellow_cards_season"))
+    with pytest.raises(GoldValidationError, match="wrong dtype"):
+        validate(spec, good.with_columns(yellow_cards_season=pl.lit(0.0)))
+
+
+def _sim_squad_frame(**override) -> pl.DataFrame:
+    spec = ALL_TABLES["sim_squad"]
+    row = {
+        "run_id": "r",
+        "team_id": 1,
+        "plan_id": "hold",
+        "gw_from": 13,
+        "gw_to": 18,
+        "xi_mean": 50.0,
+        "xi_p10": 40.0,
+        "xi_p50": 50.0,
+        "xi_p90": 60.0,
+        "delta_vs_hold_mean": None,
+        "beats_hold_pct": None,
+        "worse_than_hold_pct": None,
+        "hit_cost": 0,
+        "net_after_hits_mean": 50.0,
+        "model_version": "v",
+        "inputs_hash": "h",
+    }
+    row.update(override)
+    return pl.DataFrame([row], schema=spec.schema)
+
+
+def test_sim_squad_columns_renamed_to_xi_percentiles() -> None:
+    spec = ALL_TABLES["sim_squad"]
+    assert {"xi_p10", "xi_p50", "xi_p90"} <= set(spec.names)
+    assert not {"p10", "p50", "p90"} & set(spec.names)
+    validate(spec, _sim_squad_frame())
+    old = _sim_squad_frame().rename({"xi_p10": "p10", "xi_p50": "p50", "xi_p90": "p90"})
+    with pytest.raises(GoldValidationError, match="unexpected columns"):
+        validate(spec, old)
+
+
+def test_percentiles_must_be_ordered() -> None:
+    spec = ALL_TABLES["sim_squad"]
+    validate(spec, _sim_squad_frame(xi_p10=50.0, xi_p50=50.0, xi_p90=50.0))  # ties are fine
+    with pytest.raises(GoldValidationError, match=r"p10 <= .*p50 <= .*p90"):
+        validate(spec, _sim_squad_frame(xi_p10=55.0))
+    with pytest.raises(GoldValidationError, match=r"p10 <= .*p50 <= .*p90"):
+        validate(spec, _sim_squad_frame(xi_p90=45.0))
+    sp = ALL_TABLES["sim_player"]
+    row = {c.name: 0.5 for c in sp.cols if c.dtype == pl.Float64}
+    row.update(
+        run_id="r",
+        player_id=1,
+        gw_from=13,
+        gw_to=13,
+        n_sims=5000,
+        model_version="v",
+        inputs_hash="h",
+        p10=2.0,
+        p50=3.0,
+        p90=9.0,
+    )
+    df = pl.DataFrame([row], schema=sp.schema)
+    validate(sp, df)
+    with pytest.raises(GoldValidationError, match=r"p10 <= .*p50 <= .*p90"):
+        validate(sp, df.with_columns(p10=pl.lit(4.0)))
+
+
+def _hist(**override) -> pl.DataFrame:
+    spec = ALL_TABLES["sim_hist"]
+    row = {
+        "run_id": "r",
+        "subject_type": "player",
+        "subject_id": "1",
+        "basis": "player",
+        "gw_from": 13,
+        "gw_to": 13,
+        "bin": 2,
+        "lo": 2.0,
+        "hi": 3.0,
+        "count": 10,
+        "model_version": "v",
+        "inputs_hash": "h",
+    }
+    row.update(override)
+    return pl.DataFrame([row], schema=spec.schema)
+
+
+def test_sim_hist_hi_above_lo_and_counts_non_negative() -> None:
+    spec = ALL_TABLES["sim_hist"]
+    validate(spec, _hist())
+    validate(spec, _hist(bin=-2, lo=-2.0, hi=-1.0, count=0))
+    with pytest.raises(GoldValidationError, match="hi > lo"):
+        validate(spec, _hist(hi=2.0))
+    with pytest.raises(GoldValidationError, match="hi > lo"):
+        validate(spec, _hist(hi=1.0))
+    with pytest.raises(GoldValidationError, match="below 0"):
+        validate(spec, _hist(count=-1))

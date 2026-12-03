@@ -15,6 +15,7 @@ from typing import Any
 import yaml
 
 from fpl_intel import paths
+from fpl_intel.models import config as model_config
 
 # team.yaml keys that choose WHOSE team a run is for, not how the model behaves: never hashed
 # (the run's own `team_id` argument is hashed instead).
@@ -22,17 +23,22 @@ TEAM_KEYS_EXCLUDED = ("team_id", "team_id_max")
 RUN_KINDS = ("projection", "decision")
 
 
-def load_yaml_config(name: str) -> dict:
-    """Parsed `config/{name}` (read on every call; `paths.CONFIG_DIR` may be monkeypatched)."""
-    return yaml.safe_load((paths.CONFIG_DIR / name).read_text(encoding="utf-8"))
-
-
 def load_params() -> dict:
-    return load_yaml_config("params.yaml")
+    """`config/params.yaml` through the one params loader, `models.config.load_params`.
+
+    The path is resolved on every call so a monkeypatched `paths.CONFIG_DIR` is honoured.
+    """
+    return model_config.load_params(paths.CONFIG_DIR / "params.yaml")
 
 
 def load_rules() -> dict:
-    return load_yaml_config("rules.yaml")
+    """`config/rules.yaml` (no shared rules loader exists; read on every call)."""
+    return yaml.safe_load((paths.CONFIG_DIR / "rules.yaml").read_text(encoding="utf-8"))
+
+
+def load_team() -> dict:
+    """`config/team.yaml` through the shared `paths.load_team_config`."""
+    return paths.load_team_config()
 
 
 def canonical_json(obj: Any) -> str:

@@ -32,6 +32,7 @@ class Col:
     nullable: bool = False
     prob: bool = False  # Float64 in [0, 1]
     choices: tuple[str, ...] | None = None
+    min_value: float | None = None  # inclusive lower bound (counts >= 0)
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,8 @@ class TableSpec:
     name: str
     cols: tuple[Col, ...]
     pk: tuple[str, ...]  # includes run_id (contract)
+    # (label, expression true where the row is OK); a null result counts as OK
+    checks: tuple[tuple[str, pl.Expr], ...] = field(default=(), compare=False)
     by_name: dict[str, Col] = field(init=False, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -75,6 +78,14 @@ def _floats(*names: str) -> list[Col]:
     return [_c(n, F64) for n in names]
 
 
+def _ordered(label: str, *names: str) -> tuple[str, pl.Expr]:
+    """Row check `names[0] <= names[1] <= ...` (nulls pass)."""
+    expr = pl.all_horizontal(
+        *(pl.col(a) <= pl.col(b) for a, b in zip(names, names[1:], strict=False))
+    )
+    return label, expr
+
+
 _PROV = [_c("model_version", UTF8), _c("inputs_hash", UTF8)]
 
 RUNS = TableSpec(
@@ -94,6 +105,8 @@ RUNS = TableSpec(
         _c("inputs_hash", UTF8),
         _c("silver_built_at", TS),
         _c("silver_bootstrap_run_ts", UTF8),
+        _c("availability_snapshot", pl.Date, nullable=True),
+        _c("availability_note", UTF8, nullable=True, choices=("after_deadline",)),
         _c("n_sims", I32),
         _c("seed", I64),
         *_ids("haul_min_pts", "blank_max_pts"),
@@ -102,6 +115,7 @@ RUNS = TableSpec(
         _c("logged_at", TS, nullable=True),
     ),
     ("run_id",),
+    checks=(_ordered("gw_from <= gw_to", "gw_from", "gw_to"),),
 )
 
 TEAM_STRENGTH = TableSpec(
@@ -116,6 +130,7 @@ TEAM_STRENGTH = TableSpec(
             "xg_against_recent",
             "attack_index",
             "defence_index",
+            "league_avg_goals",
         ),
         *_ids("matches_season", "matches_recent"),
         *_PROV,
@@ -155,6 +170,11 @@ PROJECTIONS = TableSpec(
             "xa_share",
             "exp_goals",
             "exp_assists",
+            "saves_per90",
+            "bonus_per90",
+            "dc_prob",
+            "yellow_prob",
+            "red_prob",
             "pts_appearance",
             "pts_goals",
             "pts_assists",
@@ -167,6 +187,7 @@ PROJECTIONS = TableSpec(
             "xpts",
             "set_piece_mult",
         ),
+        _c("yellow_cards_season", I32),
         *_PROV,
     ),
     ("run_id", "player_id", "fixture_id"),
@@ -185,6 +206,7 @@ SIM_PLAYER = TableSpec(
         *_PROV,
     ),
     ("run_id", "player_id", "gw_from", "gw_to"),
+    checks=(_ordered("p10 <= p50 <= p90", "p10", "p50", "p90"),),
 )
 
 SIM_HIST = TableSpec(
@@ -196,10 +218,11 @@ SIM_HIST = TableSpec(
         _c("basis", UTF8, choices=("player", "captain", "xi")),
         *_ids("gw_from", "gw_to", "bin"),
         *_floats("lo", "hi"),
-        _c("count", I32),
+        _c("count", I32, min_value=0),
         *_PROV,
     ),
     ("run_id", "subject_type", "subject_id", "basis", "gw_from", "gw_to", "bin"),
+    checks=(("hi > lo", pl.col("hi") > pl.col("lo")),),
 )
 
 SIM_SQUAD = TableSpec(
@@ -209,7 +232,7 @@ SIM_SQUAD = TableSpec(
         _c("team_id", I32),
         _c("plan_id", UTF8),
         *_ids("gw_from", "gw_to"),
-        *_floats("xi_mean", "p10", "p50", "p90"),
+        *_floats("xi_mean", "xi_p10", "xi_p50", "xi_p90"),
         _c("delta_vs_hold_mean", F64, nullable=True),
         _c("beats_hold_pct", F64, nullable=True, prob=True),
         _c("worse_than_hold_pct", F64, nullable=True, prob=True),
@@ -218,6 +241,7 @@ SIM_SQUAD = TableSpec(
         *_PROV,
     ),
     ("run_id", "team_id", "plan_id", "gw_from", "gw_to"),
+    checks=(_ordered("xi_p10 <= xi_p50 <= xi_p90", "xi_p10", "xi_p50", "xi_p90"),),
 )
 
 # Tables a run may write with RunContext.write (gold.runs is written by the run itself).
@@ -275,6 +299,10 @@ def validate(spec: TableSpec, df: pl.DataFrame) -> pl.DataFrame:
                 raise GoldValidationError(
                     t, "probability outside [0, 1]", f"{col.name}: min {lo}, max {hi}"
                 )
+        if col.min_value is not None and s.drop_nulls().len() and s.min() < col.min_value:
+            raise GoldValidationError(
+                t, f"value below {col.min_value:g}", f"{col.name}: min {s.min()}"
+            )
         if col.choices is not None:
             vals = s.drop_nulls()
             bad = vals.filter(~vals.is_in(list(col.choices)))
@@ -282,6 +310,9 @@ def validate(spec: TableSpec, df: pl.DataFrame) -> pl.DataFrame:
                 raise GoldValidationError(
                     t, "value not allowed", f"{col.name}: {sorted(set(bad.to_list()))[:5]}"
                 )
+    for label, ok in spec.checks:
+        if df.height and df.filter(~ok.fill_null(True)).height:
+            raise GoldValidationError(t, "row check failed", label)
     if df.height and df.select(list(spec.pk)).is_duplicated().any():
         raise GoldValidationError(t, "duplicate primary key", str(list(spec.pk)))
     return df

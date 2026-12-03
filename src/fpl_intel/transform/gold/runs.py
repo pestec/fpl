@@ -15,7 +15,7 @@ import os
 import shutil
 import time
 from collections.abc import Callable, Iterable, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Self
@@ -39,6 +39,14 @@ log = logging.getLogger("fpl_intel.gold")
 MANIFEST_NAME = "_manifest.json"  # silver/_manifest.json
 LAST_GW = 38
 CAPTAIN_BASIS = "player"  # owner Q2
+AVAILABILITY_NOTES = ("after_deadline",)
+# Tables with one set of rows per FPL entry (decision runs): `read_gold` needs a team for them.
+PER_TEAM_TABLES = ("sim_squad",)
+# Tables fed by both run kinds (player rows from projection runs, squad rows from decision runs).
+MIXED_TABLES = ("sim_hist",)
+
+# run ids that are `running` in this process (their `_tmp` dirs must survive the stale sweep)
+_ACTIVE_RUNS: set[str] = set()
 
 
 class GoldError(RuntimeError):
@@ -117,6 +125,7 @@ class RunContext:
         self.model_versions = dict(model_versions)
         self._tables: dict[str, Path] = {}
         self._state = "running"  # running -> complete | failed
+        _ACTIVE_RUNS.add(row["run_id"])
 
     # read-only views of the run's identity
     @property
@@ -179,6 +188,18 @@ class RunContext:
         """The `gold.runs` row as it stands (status reflects the current state)."""
         return {**self._row, "status": self._state}
 
+    def set_availability(self, snapshot: date, note: str | None = None) -> None:
+        """Record the `prices_daily` date the run's availability came from (contract section 0).
+
+        `note` is None, or `after_deadline` when no snapshot before the deadline existed.
+        """
+        if self._state != "running":
+            raise GoldError(f"run {self.run_id} is {self._state}; cannot set availability")
+        if note is not None and note not in AVAILABILITY_NOTES:
+            raise ValueError(f"availability_note must be None or one of {AVAILABILITY_NOTES}")
+        self._row["availability_snapshot"] = snapshot
+        self._row["availability_note"] = note
+
     def write(self, table: str, df: pl.DataFrame) -> None:
         """Validate `df` against the contract, add provenance, sort by PK, stage the partition."""
         if self._state != "running":
@@ -240,6 +261,7 @@ class RunContext:
                 shutil.rmtree(final.parent, ignore_errors=True)
             raise
         self._state = "complete"
+        _ACTIVE_RUNS.discard(self.run_id)
         self._cleanup_tmp()
         refresh_views()
 
@@ -249,6 +271,7 @@ class RunContext:
             return
         self._cleanup_tmp()
         self._state = "failed"
+        _ACTIVE_RUNS.discard(self.run_id)
         try:
             self._write_row("failed")
         finally:
@@ -299,12 +322,17 @@ def start_run(
     n_sims: int | None = None,
     seed: int | None = None,
     silver_tables: Iterable[str] | None = None,
+    availability_snapshot: date | None = None,
+    availability_note: str | None = None,
     now: datetime | None = None,
 ) -> RunContext:
     """Open a run: compute the inputs hash, claim the run id, write a `running` row.
 
     `n_sims` / `seed` default to `config/team.yaml: sim` (pass `n_sims=0` for a run with no sim).
-    A `projection` run has no team; a `decision` run needs one. Horizon = `team.yaml:
+    A `projection` run has no team; a `decision` run needs one and a `projection_run_id` that is
+    a complete projection run for the same `target_gw`. Stale `_tmp` dirs are swept first.
+    `availability_snapshot` / `availability_note` can also be set later with
+    `RunContext.set_availability`. Horizon = `team.yaml:
     horizon_gws` from `target_gw`, capped at GW38.
     """
     if kind not in provenance.RUN_KINDS:
@@ -313,14 +341,20 @@ def start_run(
         raise ValueError("a projection run has no team_id / projection_run_id")
     if kind == "decision" and team_id is None:
         raise ValueError("a decision run needs a team_id")
+    if kind == "decision" and projection_run_id is None:
+        raise ValueError("a decision run needs a projection_run_id")
+    if availability_note is not None and availability_note not in AVAILABILITY_NOTES:
+        raise ValueError(f"availability_note must be None or one of {AVAILABILITY_NOTES}")
     if not 1 <= target_gw <= LAST_GW or not 0 <= as_of_gw <= LAST_GW:
         raise ValueError(f"gameweeks out of range: target_gw={target_gw}, as_of_gw={as_of_gw}")
     versions = {str(k): str(v) for k, v in (model_versions or {}).items()}
+    if projection_run_id is not None:
+        _check_projection_link(projection_run_id, target_gw)
 
     moment = (now if now is not None else datetime.now(UTC)).astimezone(UTC).replace(microsecond=0)
     params = provenance.load_params()
     rules = provenance.load_rules()
-    team_cfg = provenance.load_yaml_config("team.yaml")
+    team_cfg = provenance.load_team()
     sim_cfg = team_cfg.get("sim", {})
     n_sims = int(sim_cfg["n_sims"]) if n_sims is None else int(n_sims)
     seed = int(sim_cfg["seed"]) if seed is None else int(seed)
@@ -329,8 +363,7 @@ def start_run(
     sim_params = params["sim"]  # KeyError = params.yaml lacks sim.haul_min_pts etc: fail loudly
 
     run_id = provenance.new_run_id(kind, target_gw, team_id, moment)
-    if partition_path("runs", run_id).exists():
-        raise GoldError(f"run id collision, refusing to reuse {run_id}")
+    sweep_stale_tmp()
     ihash = provenance.inputs_hash(
         silver=fingerprints,
         params=params,
@@ -360,6 +393,8 @@ def start_run(
         "inputs_hash": ihash,
         "silver_built_at": built_at,
         "silver_bootstrap_run_ts": bootstrap_ts,
+        "availability_snapshot": availability_snapshot,
+        "availability_note": availability_note,
         "n_sims": n_sims,
         "seed": seed,
         "haul_min_pts": int(sim_params["haul_min_pts"]),
@@ -368,9 +403,66 @@ def start_run(
         "git_commit": provenance.git_commit(),
         "logged_at": None,
     }
+    _claim_run(run_id)
     run = RunContext(row, versions)
-    run._write_row("running")
+    try:
+        run._write_row("running")
+    except BaseException:
+        _ACTIVE_RUNS.discard(run_id)
+        _release_claim(run_id)
+        raise
     return run
+
+
+def _claim_run(run_id: str) -> None:
+    """Exclusively create `runs/run_id=.../`: of two writers racing for one id, one wins."""
+    claim = partition_path("runs", run_id).parent
+    claim.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        claim.mkdir()
+    except FileExistsError:
+        raise GoldError(f"run id collision, refusing to reuse {run_id}") from None
+
+
+def _release_claim(run_id: str) -> None:
+    shutil.rmtree(partition_path("runs", run_id).parent, ignore_errors=True)
+
+
+def _check_projection_link(projection_run_id: str, target_gw: int) -> None:
+    runs = read_runs().filter(pl.col("run_id") == projection_run_id)
+    if runs.height == 0:
+        raise GoldError(f"projection run {projection_run_id} not found")
+    row = runs.row(0, named=True)
+    if row["run_kind"] != "projection" or row["status"] != "complete":
+        raise GoldError(
+            f"run {projection_run_id} is a {row['status']} {row['run_kind']} run; "
+            "a decision run needs a complete projection run"
+        )
+    if row["target_gw"] != target_gw:
+        raise GoldError(
+            f"projection run {projection_run_id} targets GW{row['target_gw']}, "
+            f"but this decision run targets GW{target_gw}"
+        )
+
+
+def sweep_stale_tmp() -> list[str]:
+    """Remove `_tmp/{run_id}` dirs whose run is not `running` in this process; return the ids.
+
+    A run killed mid-flight leaves its staged files behind; nothing else would ever delete them.
+    """
+    root = gold_dir() / "_tmp"
+    removed: list[str] = []
+    if not root.is_dir():
+        return removed
+    for child in sorted(root.iterdir()):
+        if child.name in _ACTIVE_RUNS:
+            continue
+        shutil.rmtree(child, ignore_errors=True)
+        removed.append(child.name)
+        log.warning("removed stale staging dir for run %s", child.name)
+    with contextlib.suppress(OSError):
+        root.rmdir()
+    return removed
 
 
 # --- reading --------------------------------------------------------------------------------
@@ -384,35 +476,80 @@ def read_runs() -> pl.DataFrame:
     return pl.concat([pl.read_parquet(f) for f in files]).sort("run_id")
 
 
-def latest_complete_run(table: str | None = None, kind: str | None = None) -> str | None:
-    """Newest complete run id (that wrote `table`, if given; of `kind`, if given), else None."""
+def latest_complete_run(
+    table: str | None = None, kind: str | None = None, team_id: int | None = None
+) -> str | None:
+    """Newest complete run id (writing `table`, of `kind`, for `team_id`, when given), or None."""
     runs = read_runs().filter(pl.col("status") == "complete")
     if kind is not None:
         runs = runs.filter(pl.col("run_kind") == kind)
+    if team_id is not None:
+        runs = runs.filter(pl.col("team_id") == team_id)
     for run_id in reversed(runs["run_id"].to_list()):
         if table is None or table == "runs" or partition_path(table, run_id).is_file():
             return run_id
     return None
 
 
-def read_gold(table: str, run_id: str | None = None) -> pl.DataFrame:
-    """Rows of `gold.{table}` for `run_id`, or for the latest complete run that wrote the table."""
-    table_spec(table)  # unknown table fails loudly
+def read_gold(
+    table: str,
+    run_id: str | None = None,
+    team_id: int | None = None,
+    kind: str | None = None,
+) -> pl.DataFrame:
+    """Rows of `gold.{table}` of one complete run.
+
+    With `run_id`: that run (it must be complete; `gold.runs` rows of any status can be read by
+    id). Without: the latest complete run that wrote the table, restricted to `kind`
+    (`projection` / `decision`) and `team_id` when given. Per-team tables (`sim_squad`) need a
+    `team_id` when `run_id` is omitted, and so does `sim_hist` unless `kind` is given (it holds
+    player rows from projection runs and squad rows from decision runs): otherwise raises
+    `GoldError` rather than return another team's rows. `team_id` also filters rows of tables
+    that have a `team_id` column.
+    """
+    spec = table_spec(table)  # unknown table fails loudly
+    if kind is not None and kind not in provenance.RUN_KINDS:
+        raise ValueError(f"kind must be one of {provenance.RUN_KINDS}, got {kind!r}")
     if run_id is None:
-        run_id = latest_complete_run(table)
+        if table in PER_TEAM_TABLES and team_id is None:
+            raise GoldError(f"gold.{table} is per team: pass team_id (or run_id)")
+        if table in MIXED_TABLES and team_id is None and kind is None:
+            raise GoldError(f"gold.{table} mixes run kinds: pass team_id, kind or run_id")
+        run_id = latest_complete_run(table, kind=kind, team_id=team_id)
         if run_id is None:
-            raise GoldNotFound(f"no complete run has written gold.{table}")
+            raise GoldNotFound(
+                f"no complete run has written gold.{table}"
+                + (f" (kind={kind}, team_id={team_id})" if kind or team_id else "")
+            )
+    elif table != "runs":
+        row = read_runs().filter(pl.col("run_id") == run_id)
+        if row.height == 0 or row["status"][0] != "complete":
+            raise GoldNotFound(f"run {run_id} is not a complete run")
+        if team_id is not None and row["team_id"][0] != team_id:
+            raise GoldNotFound(f"run {run_id} is not a run for team {team_id}")
+        if kind is not None and row["run_kind"][0] != kind:
+            raise GoldNotFound(f"run {run_id} is not a {kind} run")
     path = partition_path(table, run_id)
     if not path.is_file():
         raise GoldNotFound(f"gold.{table} has no partition for run {run_id}")
-    return pl.read_parquet(path)
+    df = pl.read_parquet(path)
+    if team_id is not None and "team_id" in spec.names:
+        df = df.filter(pl.col("team_id") == team_id)
+    return df
 
 
 # --- DuckDB views ---------------------------------------------------------------------------
 
 
+def _sql_glob(root: Path) -> str:
+    return (root / "run_id=*" / "part.parquet").as_posix().replace("'", "''")
+
+
 def refresh_views() -> list[str]:
-    """(Re)create `gold.{table}` views over all partitions that exist. Returns the view names.
+    """(Re)create `gold.{table}` views over the partitions of `complete` runs. Returns view names.
+
+    `gold.runs` lists every run, whatever its status; the data views hide partitions of runs
+    that are `running` or `failed` (e.g. a process killed mid-finish).
 
     Best effort: the Parquet partitions are the source of truth, so a locked DuckDB file only
     logs a warning (call again later).
@@ -429,10 +566,19 @@ def refresh_views() -> list[str]:
             root = gold_dir() / table
             if not any(root.glob("run_id=*/part.parquet")):
                 continue
-            glob = (root / "run_id=*" / "part.parquet").as_posix().replace("'", "''")
+            glob = _sql_glob(root)
+            where = ""
+            if table != "runs":  # only runs that finished: a killed run may leave partitions
+                runs_glob = _sql_glob(gold_dir() / "runs")
+                where = (
+                    " WHERE run_id IN (SELECT run_id FROM read_parquet("
+                    f"'{runs_glob}', hive_partitioning=true, union_by_name=true) "
+                    "WHERE status = 'complete')"
+                )
             con.execute(
                 f"CREATE OR REPLACE VIEW gold.{table} AS "
                 f"SELECT * FROM read_parquet('{glob}', hive_partitioning=true, union_by_name=true)"
+                f"{where}"
             )
             names.append(f"gold.{table}")
     finally:

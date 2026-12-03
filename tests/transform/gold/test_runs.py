@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import shutil
-from datetime import timedelta
+import threading
+from datetime import date, timedelta
 
 import duckdb
 import polars as pl
@@ -18,9 +19,11 @@ from fpl_intel.transform.gold import (
     GoldValidationError,
     read_gold,
     read_runs,
+    refresh_views,
     start_run,
 )
-from fpl_intel.transform.gold.runs import gold_dir, partition_path
+from fpl_intel.transform.gold.runs import gold_dir, partition_path, sweep_stale_tmp
+from fpl_intel.transform.gold.schemas import ALL_TABLES
 from tests.transform.gold.conftest import (
     BOOTSTRAP_TS,
     NOW,
@@ -264,11 +267,13 @@ def test_start_run_hash_stable_and_sensitive(silver_stub, config_copy) -> None:
 
 
 def test_start_run_hash_depends_on_as_of_gw_and_team_id(silver_stub) -> None:
+    proj = do_run(NOW - timedelta(minutes=1))
+
     def hh(as_of, team_id=None, kind="projection"):
-        extra = {"projection_run_id": "p"} if team_id else {}
+        extra = {"projection_run_id": proj} if team_id else {}
         run = start_run(kind, 13, as_of, team_id=team_id, model_versions=VERSIONS, now=NOW, **extra)
         run.fail()
-        shutil.rmtree(gold_dir())
+        shutil.rmtree(partition_path("runs", run.run_id).parent)  # free the id again
         return run.inputs_hash
 
     assert hh(12) != hh(11)
@@ -332,3 +337,246 @@ def test_views_coexist_with_silver_tables(silver_stub) -> None:
         assert con.execute("SELECT count(*) FROM gold.team_strength").fetchone() == (3,)
     finally:
         con.close()
+
+
+# --- v0.2 follow-ups ------------------------------------------------------------------------
+
+
+def decision_run(proj: str, team_id: int = 312597, now=NOW, target_gw: int = 13):
+    return start_run(
+        "decision",
+        target_gw,
+        target_gw - 1,
+        team_id=team_id,
+        projection_run_id=proj,
+        model_versions=VERSIONS,
+        now=now,
+    )
+
+
+def squad_frame(team_id: int) -> pl.DataFrame:
+    spec = ALL_TABLES["sim_squad"]
+    row = {c.name: 1.0 for c in spec.cols if c.dtype == pl.Float64}
+    row.update(team_id=team_id, plan_id="hold", gw_from=13, gw_to=18, hit_cost=0)
+    row.update(delta_vs_hold_mean=None, beats_hold_pct=None, worse_than_hold_pct=None)
+    cols = [c for c in spec.cols if c.name not in ("run_id", "model_version", "inputs_hash")]
+    return pl.DataFrame([row], schema={c.name: c.dtype for c in cols})
+
+
+def _simulate_killed_during_finish(run) -> None:
+    """Partitions moved into place, `gold.runs` row still `running` (process died)."""
+    for table, staged in run._tables.items():
+        final = partition_path(table, run.run_id)
+        final.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(staged, final)
+
+
+def test_availability_columns_default_null_and_can_be_set(silver_stub) -> None:
+    with projection_run():
+        pass
+    row = read_runs().row(0, named=True)
+    assert row["availability_snapshot"] is None and row["availability_note"] is None
+    with projection_run(
+        NOW + timedelta(minutes=1),
+        availability_snapshot=date(2026, 12, 3),
+        availability_note="after_deadline",
+    ) as run2:
+        pass
+    row = read_gold("runs", run2.run_id).row(0, named=True)
+    assert row["availability_snapshot"] == date(2026, 12, 3)
+    assert row["availability_note"] == "after_deadline"
+    with projection_run(NOW + timedelta(minutes=2)) as run3:
+        run3.set_availability(date(2026, 12, 2))
+    row = read_gold("runs", run3.run_id).row(0, named=True)
+    assert (row["availability_snapshot"], row["availability_note"]) == (date(2026, 12, 2), None)
+    with pytest.raises(ValueError, match="availability_note"):
+        projection_run(NOW + timedelta(minutes=3), availability_note="whenever")
+    assert read_runs().height == 3  # the rejected call opened no run
+
+
+def test_project_run_has_no_sims_and_decision_run_links_a_complete_projection(silver_stub) -> None:
+    proj = do_run()
+    run = decision_run(proj)
+    run.fail()
+    row = read_runs().filter(pl.col("run_id") == run.run_id).row(0, named=True)
+    assert (row["run_kind"], row["projection_run_id"]) == ("decision", proj)
+    assert read_runs().filter(pl.col("run_id") == proj)["n_sims"][0] == 0
+
+
+def test_decision_run_needs_a_projection_run_id(silver_stub) -> None:
+    with pytest.raises(ValueError, match="projection_run_id"):
+        start_run("decision", 13, 12, team_id=1, model_versions=VERSIONS, now=NOW)
+
+
+def test_decision_run_rejects_gw_mismatch(silver_stub) -> None:
+    proj = do_run()  # target GW13
+    with pytest.raises(GoldError, match=r"targets GW13.*GW14"):
+        decision_run(proj, target_gw=14)
+    assert read_runs().height == 1  # nothing was opened
+
+
+def test_decision_run_rejects_unfinished_missing_and_wrong_kind_projection(silver_stub) -> None:
+    with pytest.raises(GoldError, match="not found"):
+        decision_run("20261203T000000Z-projection-gw13")
+    running = projection_run(NOW)
+    with pytest.raises(GoldError, match="running projection"):
+        decision_run(running.run_id, now=NOW + timedelta(minutes=1))
+    running.fail()
+    with pytest.raises(GoldError, match="failed projection"):
+        decision_run(running.run_id, now=NOW + timedelta(minutes=1))
+    proj = do_run(NOW + timedelta(minutes=2))
+    dec = decision_run(proj, now=NOW + timedelta(minutes=3))
+    with dec:
+        pass
+    with pytest.raises(GoldError, match="complete decision run"):
+        decision_run(dec.run_id, now=NOW + timedelta(minutes=4))
+
+
+def test_read_gold_per_team_tables_need_a_team(silver_stub) -> None:
+    proj = do_run()
+    for team, now in ((1, NOW + timedelta(minutes=1)), (2, NOW + timedelta(minutes=2))):
+        with decision_run(proj, team_id=team, now=now) as run:
+            run.write("sim_squad", squad_frame(team))
+    with pytest.raises(GoldError, match="per team"):
+        read_gold("sim_squad")
+    assert read_gold("sim_squad", team_id=1)["team_id"].to_list() == [1]
+    assert read_gold("sim_squad", team_id=2)["team_id"].to_list() == [2]
+    with pytest.raises(GoldNotFound):
+        read_gold("sim_squad", team_id=3)
+    # an explicit run id is fine without a team, and a mismatching team is rejected
+    first = read_runs().filter(pl.col("team_id") == 1)["run_id"][0]
+    assert read_gold("sim_squad", first)["team_id"].to_list() == [1]
+    with pytest.raises(GoldNotFound):
+        read_gold("sim_squad", first, team_id=2)
+
+
+def test_read_gold_kind_and_team_filter_runs_and_mixed_tables(silver_stub) -> None:
+    proj = do_run()
+    with decision_run(proj, team_id=1, now=NOW + timedelta(minutes=1)):
+        pass
+    assert read_gold("runs", kind="projection")["run_id"].to_list() == [proj]
+    assert read_gold("runs", team_id=1)["run_kind"].to_list() == ["decision"]
+    assert read_gold("team_strength", kind="projection")["run_id"][0] == proj
+    with pytest.raises(GoldError, match="mixes run kinds"):
+        read_gold("sim_hist")
+    with pytest.raises(GoldNotFound, match="kind=decision"):
+        read_gold("team_strength", kind="decision")
+    with pytest.raises(ValueError):
+        read_gold("runs", kind="nope")
+
+
+def test_read_gold_ignores_a_running_run_even_with_partitions(silver_stub) -> None:
+    good = do_run()
+    run = projection_run(NOW + timedelta(minutes=1))
+    run.write("team_strength", team_strength_frame())
+    _simulate_killed_during_finish(run)
+    assert set(read_gold("team_strength")["run_id"]) == {good}
+    with pytest.raises(GoldNotFound, match="not a complete run"):
+        read_gold("team_strength", run.run_id)
+    run.fail()
+
+
+def test_views_exclude_a_run_left_running_with_partitions_in_place(silver_stub) -> None:
+    good = do_run()
+    run = projection_run(NOW + timedelta(minutes=1))
+    run.write("team_strength", team_strength_frame())
+    run.write("fixture_rates", fixture_rates_frame())
+    _simulate_killed_during_finish(run)
+    assert partition_path("team_strength", run.run_id).is_file()
+    refresh_views()
+    con = duckdb.connect(str(duckdb_path()), read_only=True)
+    try:
+        ids = con.execute("SELECT DISTINCT run_id FROM gold.team_strength").fetchall()
+        assert ids == [(good,)]
+        assert con.execute("SELECT count(*) FROM gold.fixture_rates").fetchone() == (2,)
+        statuses = dict(con.execute("SELECT run_id, status FROM gold.runs").fetchall())
+        assert statuses == {good: "complete", run.run_id: "running"}  # runs lists every run
+    finally:
+        con.close()
+
+
+def test_start_run_sweeps_stale_tmp_dirs_and_logs(silver_stub, caplog) -> None:
+    stale = gold_dir() / "_tmp" / "20260101T000000Z-projection-gw01"
+    stale.mkdir(parents=True)
+    (stale / "team_strength.parquet").write_bytes(b"junk")
+    live = projection_run(NOW)  # sweeps `stale`, but not itself
+    live.write("team_strength", team_strength_frame())
+    live_dir = gold_dir() / "_tmp" / live.run_id
+    assert live_dir.is_dir() and not stale.exists()
+    assert "20260101T000000Z-projection-gw01" in caplog.text
+    other = gold_dir() / "_tmp" / "20260102T000000Z-projection-gw02"
+    other.mkdir()
+    second = projection_run(NOW + timedelta(minutes=1))  # a second open run keeps the first's dir
+    assert live_dir.is_dir() and not other.exists()
+    second.fail()
+    live.fail()
+    assert not (gold_dir() / "_tmp").exists()
+
+
+def test_sweep_returns_removed_ids(silver_stub) -> None:
+    assert sweep_stale_tmp() == []
+    (gold_dir() / "_tmp" / "x").mkdir(parents=True)
+    (gold_dir() / "_tmp" / "y").mkdir()
+    assert sweep_stale_tmp() == ["x", "y"]
+
+
+def test_run_claim_is_exclusive(silver_stub) -> None:
+    # a claimed-but-unwritten run directory (another writer between mkdir and write) collides
+    claimed = partition_path("runs", "20261203T120000Z-projection-gw13").parent
+    claimed.mkdir(parents=True)
+    with pytest.raises(GoldError, match="collision"):
+        projection_run()
+    assert claimed.is_dir()  # the loser must not delete the winner's claim
+
+
+def test_concurrent_starts_of_one_run_id_yield_exactly_one_run(silver_stub) -> None:
+    results: list[object] = []
+    barrier = threading.Barrier(4)
+
+    def go() -> None:
+        barrier.wait()
+        try:
+            results.append(projection_run())
+        except GoldError as exc:
+            results.append(exc)
+
+    threads = [threading.Thread(target=go) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    runs = [r for r in results if not isinstance(r, Exception)]
+    assert len(runs) == 1 and len(results) == 4
+    runs[0].fail()
+
+
+def test_failed_row_write_releases_the_claim(silver_stub, monkeypatch) -> None:
+    from fpl_intel.transform.gold import runs as runs_mod
+
+    def boom(self, status):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as m:
+        m.setattr(runs_mod.RunContext, "_write_row", boom)
+        with pytest.raises(OSError):
+            projection_run()
+    assert do_run() == "20261203T120000Z-projection-gw13"  # the id is usable again
+
+
+def test_params_come_from_the_one_loader(silver_stub, monkeypatch) -> None:
+    from fpl_intel.models import config as model_config
+    from fpl_intel.transform.gold import provenance
+
+    assert not hasattr(provenance, "load_yaml_config")
+    real = model_config.load_params
+    seen: list[object] = []
+
+    def spy(path=None):
+        seen.append(path)
+        return real(path)
+
+    monkeypatch.setattr(model_config, "load_params", spy)
+    with projection_run() as run:
+        pass
+    assert len(seen) == 1 and seen[0] == paths.CONFIG_DIR / "params.yaml"
+    assert read_gold("runs", run.run_id)["params_version"][0] == "0"

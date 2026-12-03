@@ -53,6 +53,7 @@ def team_strength_frame(clubs=(1, 2, 3)) -> pl.DataFrame:
             "xg_against_recent": f,
             "attack_index": f,
             "defence_index": f,
+            "league_avg_goals": [1.4] * n,
             "matches_season": pl.Series([12] * n, dtype=i32),
             "matches_recent": pl.Series([5] * n, dtype=i32),
         }
@@ -90,6 +91,7 @@ def projections_frame() -> pl.DataFrame:
             "opponent_id": 2,
             "position": "MID",
             "is_home": True,
+            "yellow_cards_season": 0,
         }
     )
     return pl.DataFrame([row], schema={c.name: c.dtype for c in cols})
