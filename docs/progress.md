@@ -17,6 +17,32 @@ Template:
 
 ---
 
+## 2026-12-03 — Phase 2 — T2a merged (minutes, availability, attack)
+- Branch / commits: `worktree-agent-a5bb81d63fa4d6104` (33d7ca6, 5d9180b) → merged to main as 8d47b51.
+- Agent(s): quant-researcher (build), qa-reviewer (PASS; also ran the suite on main + branch: 444 passed).
+- What changed: `team_strength.league_avg_goals` column (MODEL_VERSION 0.1.1, numbers unchanged);
+  `models/player_points/` (availability from the as-of `prices_daily` snapshot, minutes p60/p1_59/xmins,
+  xG/xA per 90 blend, shares, exp_goals/exp_assists, measured `assist_rate`, per-fixture frame);
+  params `availability` section (judgement values, not chat-model values: `recovery_gws: 3`, `d: 0.5`
+  fallback; `version` stays 0).
+- Evidence: `make test` 444 passed, 1 skipped on main after merge; `make lint` green. Live GW13
+  (as_of 12) sanity table in the T2a report: e.g. Barnes xmins 87.7, exp_goals 0.58; Haaland 90.0,
+  0.45; all 15 reference players `p_available` 1.0; `assist_rate` 0.896 (301/336).
+- Contract §5 changes (fold into v0.3 with T2b): club for future fixtures from the as-of snapshot;
+  share denominator = club blend with the same 50/50 last-6 window; `assist_rate` incl. own goals,
+  reused by the simulator; after-deadline caveat (`chance_of_playing_next_round` then refers to the
+  next GW; live GW13 reproduction runs `after_deadline` because the first snapshot is 2026-12-02).
+- Open: suspended players recover over 3 GWs (QA medium) → fixed in T2b with per-status recovery;
+  minutes history counts injury absences as 0 (backtest in phase 4); injured players' share goes to
+  rest of club (phase 4 challenger).
+
+## 2026-12-03 — Phase 2 — T4a hit its turn limit; preserved and re-launched
+- First T4a session (quant-researcher) stopped at 40 turns with ~1,700 uncommitted lines (sim core,
+  summaries, pipeline, tests). Tech-lead committed them unchanged as WIP f627a8e on
+  `worktree-agent-a7ecf6cbfa0df368c`; 149 sim + gold tests pass on it. A short finishing task merges
+  that branch onto main, swaps the separate assist-rate constant for T2a's `assist_rate`, and runs the
+  5,000-sim timing test. T2b runs in parallel (scoring from `bootstrap-static game_config`).
+
 ## 2026-12-03 — Phase 2 — T3b merged (gold v0.2 follow-ups)
 - Branch / commits: `worktree-agent-ae9afc098c3c88964` (c72f7a2) → merged to main as 2091f92.
 - Agent(s): backend-engineer (build), qa-reviewer (PASS).
