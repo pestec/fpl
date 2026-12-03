@@ -1,4 +1,4 @@
-"""Synthetic inputs for the simulator: scoring table, fixture rates, projection rows."""
+"""Simulator test inputs: the real scoring table, synthetic fixture rates and projection rows."""
 
 from __future__ import annotations
 
@@ -7,21 +7,13 @@ from collections.abc import Iterable
 
 import polars as pl
 
+from fpl_intel.models.config import load_params, load_rules
+from fpl_intel.models.scoring import load_scoring
 from fpl_intel.sim.montecarlo import CardRules, SimConfig
 from fpl_intel.transform.gold.schemas import PROJECTIONS
 
-# Test-only points table (rules.yaml has no `scoring` section yet; T2b adds it). FPL 2025/26 values.
-SCORING = {
-    "appearance": {"minutes_threshold": 60, "short": 1, "long": 2},
-    "goal": {"GKP": 10, "DEF": 6, "MID": 5, "FWD": 4},
-    "assist": 3,
-    "clean_sheet": {"GKP": 4, "DEF": 4, "MID": 1, "FWD": 0},
-    "goals_conceded": {"per": 2, "points": {"GKP": -1, "DEF": -1, "MID": 0, "FWD": 0}},
-    "saves": {"per": 3, "points": 1},
-    "defensive_contribution": {"GKP": 0, "DEF": 2, "MID": 2, "FWD": 2},
-    "yellow_card": -1,
-    "red_card": -3,
-}
+# The real points table: rules.yaml `scoring` + `scoring_thresholds` (+ params DC thresholds).
+SCORING = load_scoring(load_rules(), load_params())
 CARDS = CardRules(yellow_ban_threshold=5, yellow_ban_before_club_game=19, yellow_ban_matches=1)
 ASSIST_RATE = 0.9
 

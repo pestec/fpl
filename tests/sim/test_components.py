@@ -133,33 +133,62 @@ def test_card_rules_from_rules_yaml() -> None:
 # --- scoring / config ----------------------------------------------------------------------
 
 
-def test_position_scoring_reads_scalars_and_maps_and_fails_on_missing_keys() -> None:
-    assert MID.assist == 3 and DEF.goal == 6 and GKP.saves == 1 and GKP.saves_per == 3
-    broken = {k: v for k, v in SCORING.items() if k != "goal"}
-    with pytest.raises(KeyError, match="goal"):
-        mc.position_scoring(broken, "MID")
-    with pytest.raises(KeyError, match="FWD"):
-        mc.position_scoring({**SCORING, "goal": {"MID": 5}}, "FWD")
+def test_position_scoring_is_the_rules_yaml_table() -> None:
+    from dataclasses import replace
+
+    from fpl_intel.models.config import load_rules
+
+    rules = load_rules()
+    s, t = rules["scoring"], rules["scoring_thresholds"]
+    for name, table in (("DEF", DEF), ("MID", MID), ("GKP", GKP)):
+        assert table.goals_scored == s["goals_scored"][name]
+        assert table.clean_sheets == s["clean_sheets"][name]
+        assert table.goals_conceded == s["goals_conceded"][name]
+        assert table.defensive_contribution == s["defensive_contribution"][name]
+        assert (table.long_play, table.short_play) == (s["long_play"], s["short_play"])
+        assert (table.assists, table.saves) == (s["assists"], s["saves"])
+        assert (table.yellow_cards, table.red_cards) == (s["yellow_cards"], s["red_cards"])
+        assert table.long_play_minutes == t["long_play_minutes"]
+        assert table.clean_sheet_minutes == t["clean_sheet_minutes"]
+        assert table.saves_per_point == t["saves_per_point"]
+        assert table.goals_conceded_per_point == t["goals_conceded_per_point"]
     with pytest.raises(ValueError, match="unknown position"):
         mc.position_scoring(SCORING, "ST")
+    with pytest.raises(ValueError, match="clean_sheet_minutes"):
+        mc.position_scoring(replace(SCORING, clean_sheet_minutes=95), "DEF")
 
 
-def test_sim_config_needs_a_scoring_table_and_takes_the_assist_rate() -> None:
-    rules = {
-        "cards": {
-            "yellow_ban_threshold": 5,
-            "yellow_ban_before_club_game": 19,
-            "yellow_ban_matches": 1,
-        }
-    }
+def test_clean_sheet_uses_clean_sheet_minutes_not_long_play_minutes() -> None:
+    """With the two thresholds apart, a 50-minute player keeps a CS but gets short-play points."""
+    from dataclasses import replace
+
+    from tests.sim.conftest import proj_row, projections, rates
+
+    scoring = replace(SCORING, long_play_minutes=60, clean_sheet_minutes=45)
+    cfg = mc.SimConfig(200, 13, 0.9, scoring, CARDS)
+    fx = rates([(100, 11, 1, 2, 1.0, 0.0)])  # the opponent never scores
+    proj = projections([proj_row(1, 100, 11, 1, position="DEF", xmins=50.0, p60=0.0, p1_59=1.0)])
+    (sim,) = mc.simulate_players(proj, fx, {1: 0, 2: 0}, cfg)
+    assert (sim.minutes == 50.0).all()
+    assert (sim.events["clean_sheets"] == 1).all()
+    # short play 1 + DEF clean sheet 4
+    assert np.allclose(sim.points, scoring.short_play + scoring.clean_sheets["DEF"])
+
+
+def test_sim_config_reads_scoring_from_rules_and_takes_the_assist_rate() -> None:
+    from fpl_intel.models.config import load_params, load_rules
+
+    rules, params = load_rules(), load_params()
     with pytest.raises(KeyError, match="scoring"):
-        mc.sim_config(10, 1, 0.8, rules)
-    cfg = mc.sim_config(10, 1, 0.8, {**rules, "scoring": SCORING})
-    assert cfg.assist_rate == 0.8 and cfg.points("FWD").goal == 4
+        mc.sim_config(10, 1, 0.8, {"cards": rules["cards"]}, params)
+    cfg = mc.sim_config(10, 1, 0.8, rules, params)
+    assert cfg.scoring == SCORING
+    assert cfg.assist_rate == 0.8 and cfg.points("FWD").goals_scored == 4
+    assert cfg.points("MID") == MID
     with pytest.raises(ValueError):
-        mc.sim_config(0, 1, 0.8, rules, scoring=SCORING)
+        mc.sim_config(0, 1, 0.8, rules, params)
     with pytest.raises(ValueError, match="assist_rate"):
-        mc.sim_config(10, 1, 1.2, rules, scoring=SCORING)
+        mc.sim_config(10, 1, 1.2, rules, params, scoring=SCORING)
 
 
 # --- streams --------------------------------------------------------------------------------

@@ -69,7 +69,11 @@ def sim_players(run: RunContext) -> None:
     rates = staged_table(run, "fixture_rates")
     strength = staged_table(run, "team_strength")
     cfg = sim_config(
-        run.n_sims, run.seed, silver_assist_rate(run.as_of_gw), provenance.load_rules()
+        run.n_sims,
+        run.seed,
+        silver_assist_rate(run.as_of_gw),
+        provenance.load_rules(),
+        provenance.load_params(),
     )
 
     in_window = (pl.col("gw") >= run.gw_from) & (pl.col("gw") <= run.gw_to)
