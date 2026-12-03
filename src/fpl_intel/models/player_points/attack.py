@@ -11,6 +11,11 @@ Definitions (matches = finished silver `player_gw` / `team_gw` rows with `gw <= 
 - ``club x* per match`` (club at the match, silver `team_gw.xg` / `xa`): mean per match over the
   season and the same recent window, blended with the same `player_attack` weights so both sides
   of the share cover the same matches. No match in the window -> season value.
+  Option (T6a, report-only challenger): ``player_attack.share_denominator`` read **with a
+  default in code** (`DEFAULT_SHARE_DENOMINATOR`; the key is not in `config/params.yaml` until a
+  backtested change adds it). ``player_attack`` (default, the T2a definition above) or
+  ``team_strength``: the same club means blended with the `team_strength` weights and window
+  (60/40, last 5), so the xG denominator equals `team_strength`'s blended xG-for per match.
 - ``x*_share = (x*_per90 * xmins / 90) / club x* per match`` for the player's club in that
   fixture (as-of current club for future fixtures). Not renormalised: what the club's players
   do not cover is the rest of the club.
@@ -27,6 +32,7 @@ from typing import Any
 
 import polars as pl
 
+from fpl_intel.models import team_strength as ts
 from fpl_intel.models.player_points._common import (
     blend_weights,
     check_as_of,
@@ -55,6 +61,28 @@ def attack_params(params: Mapping[str, Any] | None = None) -> dict[str, Any]:
     sw, rw = blend_weights(p, "player_attack")
     window = positive_int(p["recent_window_gws"], "player_attack.recent_window_gws")
     return {"season_weight": sw, "recent_weight": rw, "recent_window_gws": window}
+
+
+SHARE_DENOMINATORS = ("player_attack", "team_strength")
+DEFAULT_SHARE_DENOMINATOR = "player_attack"
+
+
+def share_denominator(params: Mapping[str, Any] | None = None) -> str:
+    """`player_attack.share_denominator` with the current behaviour as the default."""
+    value = section(params, "player_attack").get("share_denominator", DEFAULT_SHARE_DENOMINATOR)
+    if value not in SHARE_DENOMINATORS:
+        raise ValueError(
+            f"player_attack.share_denominator must be one of {SHARE_DENOMINATORS}, got {value!r}"
+        )
+    return value
+
+
+def club_blend_params(params: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Blend weights and window for the club side of the share, per `share_denominator`."""
+    if share_denominator(params) == "team_strength":
+        p = ts.strength_params(params)
+        return {k: p[k] for k in ("season_weight", "recent_weight", "recent_window_gws")}
+    return attack_params(params)
 
 
 def _blend(p: Mapping[str, Any], season: str, recent: str) -> pl.Expr:
@@ -110,11 +138,13 @@ def club_attack_rates(
 ) -> pl.DataFrame:
     """Blended club xG and xA per match (`CLUB_ATTACK_COLS`); a negative value raises.
 
+    Weights and window follow `share_denominator` (`club_blend_params`).
+
     A club can be at 0 (e.g. partial recorded silver); `share` then gives 0 for players who add
     nothing and `player_fixture_frame` raises for anyone who would divide by it.
     """
     check_as_of(as_of_gw)
-    p = attack_params(params)
+    p = club_blend_params(params)
     m = team_gw.filter(pl.col("gw").is_not_null() & (pl.col("gw") <= as_of_gw)).with_columns(
         in_window(as_of_gw, p["recent_window_gws"]).alias("_recent")
     )
