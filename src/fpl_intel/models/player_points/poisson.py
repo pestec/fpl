@@ -7,7 +7,8 @@ points are ``E[floor(N / k)]`` for ``N ~ Poisson(mu)``, which is less than ``mu 
 
 and the roots-of-unity filter for ``P(N = r mod k)`` with ``theta_j = 2 pi j / k``::
 
-    P(N = r mod k) = (1/k) * sum_{j=0}^{k-1} exp(mu (cos theta_j - 1)) * cos(mu sin theta_j - r theta_j)
+    P(N = r mod k) = (1/k) * sum_{j=0}^{k-1} exp(mu (cos theta_j - 1))
+                             * cos(mu sin theta_j - r theta_j)
     E[floor(N/k)]  = (mu - sum_{r=1}^{k-1} r P(N = r mod k)) / k
 
 This is exact (no truncation) and a plain Polars expression. ``k = 2`` reduces to

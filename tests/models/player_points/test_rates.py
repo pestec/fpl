@@ -78,8 +78,8 @@ def test_dc_prob_by_position_threshold_from_params() -> None:
     # MID: 2 hits in 60 min -> 3 per 90, no recent minutes -> season, capped at 1
     assert r[3]["dc_prob"] == 1.0
     # with config thresholds (DEF 10, MID 12) nobody hits
-    strict = load_scoring(load_rules(), {"defensive_contribution": {"threshold_def": 10,
-                                                                    "threshold_mid_fwd": 12}})  # fmt: skip
+    dc = {"threshold_def": 10, "threshold_mid_fwd": 12}
+    strict = load_scoring(load_rules(), {"defensive_contribution": dc})
     out = rt.player_rates(PG, PLAYERS, 3, strict, P)
     assert out["dc_prob"].to_list() == [0.0, 0.0, 0.0]
 
