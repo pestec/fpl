@@ -1,8 +1,13 @@
 # Tunable model parameters. Versioned: bump `version` on every change and record
 # the backtest that justified it in docs/progress.md (or the experiment PR).
 # Starting values are the ones used for the GW10-13 recommendations (docs/PLAN.md).
-version: 0
-updated: 2026-12-02
+# Evidence for version 1: docs/progress.md "T6a merged" (hold-out GW6-12, reproduce with
+# `make holdout SILVER=<live silver> OUT=<scratch file>`) and `make repro` (GW13 reference).
+# Changelog:
+#   0 (2026-12-02) docs/PLAN.md starting values.
+#   1 (2026-12-03, T6b) bonus.scale 1.0 -> 0 (owner); player_attack.share_denominator team_strength.
+version: 1
+updated: 2026-12-03
 source: "docs/PLAN.md - What the current model uses"
 
 team_strength:
