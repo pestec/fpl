@@ -174,9 +174,10 @@ def test_silver_mapping_and_directory_agree(fast_table):
 
 def test_bonus_override_is_in_memory_only():
     params_text = (REPO_ROOT / "config" / "params.yaml").read_text(encoding="utf-8")
-    base, _ = reference_check(DEFAULT_SILVER, seed=SEED, n_sims=FAST_SIMS)
-    no_bonus, _ = reference_check(
-        DEFAULT_SILVER, seed=SEED, n_sims=FAST_SIMS, params_override={"bonus.scale": 0}
+    # champion params have bonus.scale 0 (T6b); the what-if adds full bonus back in memory
+    no_bonus, _ = reference_check(DEFAULT_SILVER, seed=SEED, n_sims=FAST_SIMS)
+    base, _ = reference_check(
+        DEFAULT_SILVER, seed=SEED, n_sims=FAST_SIMS, params_override={"bonus.scale": 1.0}
     )
     assert (REPO_ROOT / "config" / "params.yaml").read_text(encoding="utf-8") == params_text
     means = pl.col("metric") == "mean"

@@ -47,8 +47,13 @@ defensive_contribution:
   threshold_def: 10
   threshold_mid_fwd: 12
 
+# Expected bonus added to xpts / sim means (0 = none). 0 is the owner's reproduction definition
+# (2026-12-03): the GW13 reference has no bonus in its means. NOT a champion/challenger win: on the
+# T6a hold-out (GW6-12, docs/progress.md "T6a merged") MAE improves (abs err -0.044, 90 % CI
+# [-0.056, -0.032]) but squared error on 60+ min (+0.142 [+0.020, +0.263]), bias (-0.435 -> -0.616)
+# and top-20 decision quality (-0.243 [-0.486, -0.000]) get worse. Full bonus is a phase-4 challenger.
 bonus:
-  scale: 1.0
+  scale: 0
 
 sim:
   haul_min_pts: 10         # haul = player scores >= this in a GW (chat-model value)
