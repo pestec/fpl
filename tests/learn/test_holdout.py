@@ -8,6 +8,7 @@ letting a projection with as_of 11 be scored against GW12's actual points.
 
 from __future__ import annotations
 
+import copy
 import json
 from datetime import UTC, datetime
 
@@ -219,16 +220,19 @@ def test_double_gw_rows_are_summed() -> None:
 
 def test_variant_params_in_memory_only(params) -> None:
     before = json.dumps(params, sort_keys=True, default=str)
-    v = ho.variant_params(params, "bonus0+denom_ts")
-    assert v["bonus"]["scale"] == 0
-    assert v["player_attack"]["share_denominator"] == "team_strength"
+    v = ho.variant_params(params, "v0")  # the previous champion (params version 0)
+    assert v["bonus"]["scale"] == 1.0
+    assert v["player_attack"]["share_denominator"] == "player_attack"
     assert json.dumps(params, sort_keys=True, default=str) == before
-    assert "share_denominator" not in load_params()["player_attack"]  # T6b adds the key
+    assert load_params()["player_attack"]["share_denominator"] == "team_strength"  # T6b
     assert ho.variant_params(params, "champion") == params
 
 
 def test_share_denominator_default_and_validation(params) -> None:
-    assert at.share_denominator(params) == at.DEFAULT_SHARE_DENOMINATOR == "player_attack"
+    assert at.share_denominator(params) == "team_strength"  # champion since T6b
+    missing = copy.deepcopy(params)
+    del missing["player_attack"]["share_denominator"]
+    assert at.share_denominator(missing) == at.DEFAULT_SHARE_DENOMINATOR == "player_attack"
     bad = ho.variant_params(params, "champion")
     bad["player_attack"]["share_denominator"] = "typo"
     with pytest.raises(ValueError, match="share_denominator"):
@@ -236,19 +240,19 @@ def test_share_denominator_default_and_validation(params) -> None:
 
 
 def test_default_option_leaves_projections_unchanged(extract, params, rules) -> None:
-    base = player_points.projections(extract, 12, 13, 13, params=params, rules=rules).frame
-    explicit = ho.variant_params(params, "champion")
-    explicit["player_attack"] = {**explicit["player_attack"], "share_denominator": "player_attack"}
-    same = player_points.projections(extract, 12, 13, 13, params=explicit, rules=rules).frame
+    """Without the key, projections are the T2a `player_attack` definition (the code default)."""
+    explicit = ho.variant_params(params, "denom_pa")
+    base = player_points.projections(extract, 12, 13, 13, params=explicit, rules=rules).frame
+    missing = copy.deepcopy(params)
+    del missing["player_attack"]["share_denominator"]
+    same = player_points.projections(extract, 12, 13, 13, params=missing, rules=rules).frame
     assert same.equals(base)
-    ts_frame = player_points.projections(
-        extract, 12, 13, 13, params=ho.variant_params(params, "denom_ts"), rules=rules
-    ).frame
+    ts_frame = player_points.projections(extract, 12, 13, 13, params=params, rules=rules).frame
     assert not ts_frame["exp_goals"].equals(base["exp_goals"])
 
 
 def test_team_strength_denominator_equals_team_strength_xg(extract, params) -> None:
-    p = ho.variant_params(params, "denom_ts")
+    p = ho.variant_params(params, "champion")  # share_denominator: team_strength
     club = at.club_attack_rates(extract["team_gw"], 12, p)
     strength = ts.team_strength(extract, 12, p)
     blend = strength.select(
@@ -271,14 +275,14 @@ def test_holdout_on_extract_is_deterministic(silver12, params, rules) -> None:
     assert a.rows["gw"].unique().to_list() == [12]
     champ = a.overall.filter((pl.col("variant") == "champion") & (pl.col("subset") == "all"))
     assert champ["n"][0] > 0 and champ["mae"][0] > 0
-    zero = a.bootstrap.filter(pl.col("variant") == "denom_ts")
+    zero = a.bootstrap.filter(pl.col("variant") == "denom_pa")
     assert zero.height == 9  # 2 subsets x 2 metrics x 2 methods + top-k
     assert a.reference.height == 0
 
 
 def test_holdout_needs_the_champion(silver12) -> None:
     with pytest.raises(ValueError, match="champion"):
-        ho.holdout(silver12, [12], variants=("bonus0",), reference_sims=None)
+        ho.holdout(silver12, [12], variants=("bonus1",), reference_sims=None)
 
 
 def test_cli_prints_and_writes_only_out(silver12, tmp_path, capsys, monkeypatch) -> None:

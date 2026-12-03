@@ -17,6 +17,12 @@ player_attack:
   season_weight: 0.50      # xG/90, xA/90 blend
   recent_weight: 0.50
   recent_window_gws: 6
+  # Club side of the xG/xA share: `team_strength` = club xG/xA per match blended with the
+  # team_strength weights/window (60/40, last 5), one club xG definition across the model;
+  # `player_attack` = the 50/50 last-6 blend above (T2a). T6a hold-out GW6-12: no detectable
+  # difference (abs err -0.000 +/- 0.001); with bonus 0 the GW13 reference player MAE goes
+  # 5.02 % -> 4.01 % (10/15 within 5 %). docs/progress.md "T6a merged".
+  share_denominator: team_strength
 
 minutes:
   window_gws: 6
