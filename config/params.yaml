@@ -31,3 +31,6 @@ bonus:
 sim:
   haul_min_pts: 10         # haul = player scores >= this in a GW (chat-model value)
   blank_max_pts: 2         # blank = player scores <= this in a GW (chat-model value)
+  # P(a team goal is assisted) = league assists / goals (own goals excluded), measured by T4 with
+  # fpl_intel.sim.calibration.measure_assist_rate on silver player_gw GW1-12 (301 / 321 = 0.9377)
+  assist_rate: 0.938
