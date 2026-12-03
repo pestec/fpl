@@ -17,6 +17,32 @@ Template:
 
 ---
 
+## 2026-12-03 — Phase 2 — T6a merged (hold-out backtest GW6–12)
+- Branch / commits: `worktree-agent-a07b338d1ebf39a30` (c423382, 6faae74), merged as 8160300.
+  Worktree removed.
+- Agent(s): quant-researcher (hit the 40-turn limit after committing both steps; tech-lead ran
+  lint, tests, `make holdout` and the default-unchanged check); qa-reviewer PASS.
+- What: `learn/holdout.py` + `make holdout` (read-only): target GW k in 6..12 projected as of k−1
+  with a leakage guard (`check_cut`: player_gw/team_gw cut, allow-listed fixture/player/gameweek
+  columns, neutral availability snapshot before GW k's deadline because live `prices_daily` starts
+  2026-12-02). Metrics MAE/RMSE/bias/calibration, paired bootstrap (player-GW and GW-block, 2,000,
+  90 %), top-20 decision metric. `player_attack.share_denominator` option in `attack.py`
+  (`player_attack` default = current; `team_strength` = 60/40 last-5 club xG blend), read with a
+  default in code, not yet in params. `make repro` identical on main and branch.
+- Evidence (live silver, 2,168 appearances, 1.8 s), variant − champion, 90 % CI:
+  - `bonus0`: abs err −0.044 [−0.056, −0.032] (better); sq err on 60+ +0.142 [+0.020, +0.263]
+    (worse); bias −0.435 → −0.616; top-20 actual −0.243 [−0.486, −0.000] (worse). **Not a
+    champion/challenger win**: MAE favours lower predictions; squared error, bias and decision
+    quality get worse.
+  - `bonus025`: abs err −0.035; top-20 −0.171 [−0.421, +0.114].
+  - `denom_ts`: no detectable difference on any metric (abs err −0.000 ± 0.001).
+  - GW13 reference player MAE: champion 12.27 %, bonus0 5.02 % (9/15), bonus025 4.00 % (10/15),
+    denom_ts 13.06 %, bonus0+denom_ts 4.01 % (10/15, max 10.04 %).
+- Caveats (QA): subsets condition on minutes > 0, so bias and slope are partly by construction;
+  fixture schedule and `players.team_id` are current, not as of the deadline (minor, to document);
+  top-20 rests on 7 GWs.
+- Tests: `make test` 643 passed, 1 skipped, 2 xfailed; lint green.
+
 ## 2026-12-03 — Phase 2 — T5 merged (GW13 reproduction harness)
 - Branch / commits: `worktree-agent-ae69b36b8f8e7252c` (42abf12, 9087f31, 6413d86, aad3675),
   merge on `main`. Worktree removed.
