@@ -12,7 +12,9 @@ from fpl_intel.transform.gold.schemas import SIM_HIST, SIM_PLAYER, validate
 from tests.sim.conftest import config, proj_row, projections, rates
 
 
-def fake_sim(player_id: int, gws: tuple[int, ...], points: np.ndarray, minutes=None) -> mc.PlayerSim:
+def fake_sim(
+    player_id: int, gws: tuple[int, ...], points: np.ndarray, minutes=None
+) -> mc.PlayerSim:
     points = np.asarray(points, dtype=float)
     minutes = np.full_like(points, 90.0) if minutes is None else np.asarray(minutes, dtype=float)
     events = {k: np.zeros(points.shape, dtype=np.int64) for k in mc.EVENTS}
@@ -40,10 +42,15 @@ def test_window_stats_on_known_values() -> None:
 
 
 def test_summarise_rows_windows_and_histograms() -> None:
-    a = fake_sim(7, (11, 13), [[1.0, 2.5, 12.0, 2.0], [0.0, 3.0, 4.0, -1.0]],
-                 minutes=[[90, 90, 90, 90], [0, 90, 90, 30]])
-    sp, sh = summary.summarise([a], gw_from=11, gw_to=13, n_sims=4, haul_min_pts=10,
-                               blank_max_pts=2)
+    a = fake_sim(
+        7,
+        (11, 13),
+        [[1.0, 2.5, 12.0, 2.0], [0.0, 3.0, 4.0, -1.0]],
+        minutes=[[90, 90, 90, 90], [0, 90, 90, 30]],
+    )
+    sp, sh = summary.summarise(
+        [a], gw_from=11, gw_to=13, n_sims=4, haul_min_pts=10, blank_max_pts=2
+    )
     assert sp.select("gw_from", "gw_to").rows() == [(11, 11), (13, 13), (11, 13)]  # no GW12
     horizon = sp.filter(pl.col("gw_from") == 11, pl.col("gw_to") == 13).row(0, named=True)
     assert horizon["mean"] == pytest.approx((1 + 5.5 + 16 + 1) / 4)

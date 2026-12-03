@@ -232,7 +232,7 @@ SIM_HIST = TableSpec(
         ("hi == bin + 1", pl.col("hi") == pl.col("bin").cast(F64) + 1.0),
         # every (subject, basis, window) histogram holds the same number of sims; the producer
         # checks that number against the run's n_sims (the validator does not know it)
-        ("count sums equal per (subject, basis, gw_from, gw_to)", _HIST_SUM == _HIST_SUM.max()),
+        ("count sums equal per (subject, basis, gw_from, gw_to)", _HIST_SUM.max() == _HIST_SUM),
     ),
 )
 

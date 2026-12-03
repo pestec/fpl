@@ -103,8 +103,21 @@ def test_minutes_reproduce_xmins_and_p_appear() -> None:
 
 def test_goal_share_scales_with_minutes_so_expected_goals_hold_for_part_timers() -> None:
     s = 0.2
-    sims = run([proj_row(1, 100, 11, 1, xg_share=s, p_available=0.75, p60=0.5, p1_59=0.4,
-                         xmins=0.75 * (0.5 * 85 + 0.4 * 20))])
+    sims = run(
+        [
+            proj_row(
+                1,
+                100,
+                11,
+                1,
+                xg_share=s,
+                p_available=0.75,
+                p60=0.5,
+                p1_59=0.4,
+                xmins=0.75 * (0.5 * 85 + 0.4 * 20),
+            )
+        ]
+    )
     mu = s * LAM_H
     assert abs(sims[1].events["goals"].mean() - mu) < tol(math.sqrt(3 * mu))
 
@@ -128,8 +141,20 @@ def test_player_with_no_availability_is_not_simulated() -> None:
 
 def test_mean_points_match_the_analytic_expectation_for_a_midfielder() -> None:
     s, a, dc, bonus, yel, red = 0.25, 0.2, 0.3, 0.5, 0.1, 0.01
-    rows = [proj_row(1, 100, 11, 1, xg_share=s, xa_share=a, dc_prob=dc, bonus_per90=bonus,
-                     yellow_prob=yel, red_prob=red)]
+    rows = [
+        proj_row(
+            1,
+            100,
+            11,
+            1,
+            xg_share=s,
+            xa_share=a,
+            dc_prob=dc,
+            bonus_per90=bonus,
+            yellow_prob=yel,
+            red_prob=red,
+        )
+    ]
     pts = run(rows)[1].points[0]
     expected = (
         2
@@ -188,8 +213,10 @@ def test_ban_in_a_double_removes_the_second_fixture_of_the_gameweek() -> None:
 
 def test_ban_probability_follows_the_booking_rate() -> None:
     fx = rates([(100, 11, 1, 2, 1.5, 1.2), (110, 12, 2, 1, 1.3, 1.4)])
-    rows = [proj_row(1, f, gw, 1, yellow_prob=0.25, yellow_cards_season=4)
-            for f, gw in ((100, 11), (110, 12))]
+    rows = [
+        proj_row(1, f, gw, 1, yellow_prob=0.25, yellow_cards_season=4)
+        for f, gw in ((100, 11), (110, 12))
+    ]
     sim = run(rows, fixture_rates=fx, played={1: 10, 2: 10})[1]
     assert abs(sim.events["banned"][1].mean() - 0.25) < 0.015
 
@@ -226,10 +253,24 @@ def test_missing_fixture_rate_fails_loudly() -> None:
 def _squad_rows(players):
     fx_ids = ((100, 11), (110, 12))
     return [
-        proj_row(p, f, gw, 1 if p % 2 else 2, xg_share=0.05 * (p % 5), xa_share=0.04,
-                 p_available=0.9, p60=0.7, p1_59=0.2, xmins=0.9 * (0.7 * 85 + 0.2 * 25),
-                 dc_prob=0.3, bonus_per90=0.3, yellow_prob=0.15, yellow_cards_season=p % 6,
-                 position=("GKP", "DEF", "MID", "FWD")[p % 4], saves_per90=2.5 if p % 4 == 0 else 0)
+        proj_row(
+            p,
+            f,
+            gw,
+            1 if p % 2 else 2,
+            xg_share=0.05 * (p % 5),
+            xa_share=0.04,
+            p_available=0.9,
+            p60=0.7,
+            p1_59=0.2,
+            xmins=0.9 * (0.7 * 85 + 0.2 * 25),
+            dc_prob=0.3,
+            bonus_per90=0.3,
+            yellow_prob=0.15,
+            yellow_cards_season=p % 6,
+            position=("GKP", "DEF", "MID", "FWD")[p % 4],
+            saves_per90=2.5 if p % 4 == 0 else 0,
+        )
         for p in players
         for f, gw in fx_ids
     ]

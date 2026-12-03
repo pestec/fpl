@@ -34,7 +34,10 @@ def rates(fixtures: Iterable[tuple[int, int, int, int, float, float]]) -> pl.Dat
     """Fixture rates from (fixture_id, gw, home_club, away_club, rate_home, rate_away)."""
     rows = []
     for fid, gw, home, away, lam_h, lam_a in fixtures:
-        for club, opp, is_home, lf, la in ((home, away, True, lam_h, lam_a), (away, home, False, lam_a, lam_h)):
+        for club, opp, is_home, lf, la in (
+            (home, away, True, lam_h, lam_a),
+            (away, home, False, lam_a, lam_h),
+        ):
             rows.append(
                 {
                     "fixture_id": fid,

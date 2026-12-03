@@ -9,12 +9,18 @@
 inside the still-open projection run, so the inputs are read from the partitions the run has
 staged (`RunContext._tables`, table -> staged parquet path). There is no public accessor yet; see
 `staged_table`. Open follow-up for T3: a public `RunContext.read(table)`.
+
+**Assist rate.** Measured from silver `player_gw` / `team_gw` up to the run's `as_of_gw` with
+`models.player_points.attack.assist_rate`, the function the projections' `exp_assists` use, so the
+simulated assist mean matches the projection (no separate param).
 """
 
 from __future__ import annotations
 
 import polars as pl
 
+from fpl_intel.models.player_points.attack import assist_rate
+from fpl_intel.paths import silver_dir
 from fpl_intel.sim.montecarlo import MODEL_VERSION, sim_config, simulate_players
 from fpl_intel.sim.summary import hist_totals_ok, summarise
 from fpl_intel.transform.gold import provenance
@@ -29,6 +35,17 @@ def staged_table(run: RunContext, table: str) -> pl.DataFrame:
     if staged is None:
         raise GoldError(f"gold.{table} has not been written in run {run.run_id} yet")
     return pl.read_parquet(staged)
+
+
+def silver_assist_rate(as_of_gw: int) -> float:
+    """League assists / team goals up to `as_of_gw` from the silver `player_gw` and `team_gw`."""
+    tables = {}
+    for name in ("player_gw", "team_gw"):
+        path = silver_dir() / f"{name}.parquet"
+        if not path.exists():
+            raise GoldError(f"silver {name} not found: {path} (run `make build` first)")
+        tables[name] = pl.read_parquet(path)
+    return assist_rate(tables["player_gw"], tables["team_gw"], as_of_gw)
 
 
 def club_games_played(team_strength: pl.DataFrame) -> dict[int, int]:
@@ -51,7 +68,9 @@ def sim_players(run: RunContext) -> None:
     projections = staged_table(run, "projections")
     rates = staged_table(run, "fixture_rates")
     strength = staged_table(run, "team_strength")
-    cfg = sim_config(run.n_sims, run.seed, provenance.load_params(), provenance.load_rules())
+    cfg = sim_config(
+        run.n_sims, run.seed, silver_assist_rate(run.as_of_gw), provenance.load_rules()
+    )
 
     in_window = (pl.col("gw") >= run.gw_from) & (pl.col("gw") <= run.gw_to)
     sims = simulate_players(

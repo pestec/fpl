@@ -19,7 +19,9 @@ player's fixtures):
   exactly ``Poisson(goals_for_rate * w)`` and the own team total stays ``Poisson(goals_for_rate)``.
   Teammates are conditionally independent given ``N_for`` (not a multinomial split): that is what
   keeps one player's draws independent of which other players are simulated (keyed streams).
-- **Assists** likewise with ``xa_share * assist_rate`` (``params.sim.assist_rate``).
+- **Assists** likewise with ``xa_share * assist_rate``; the rate is league assists / team goals
+  measured from silver (``fpl_intel.models.player_points.attack.assist_rate``, the same value the
+  projections' ``exp_assists`` use).
 - **Clean sheet** = ``N_against == 0`` with 60+ minutes; **goals conceded** = each goal against
   counts with probability ``minutes / 90``.
 - **Saves** ``~ Poisson(saves_per90 * minutes / 90)``; **DC** ``~ Bernoulli(min(dc_prob * minutes /
@@ -214,11 +216,13 @@ class SimConfig:
 def sim_config(
     n_sims: int,
     seed: int,
-    params: Mapping[str, Any],
+    assist_rate: float,
     rules: Mapping[str, Any],
     scoring: Mapping[str, Any] | None = None,
 ) -> SimConfig:
-    """`SimConfig` from params (`sim.assist_rate`) and rules (`cards`, `scoring`).
+    """`SimConfig` from the measured assist rate and rules (`cards`, `scoring`).
+
+    `assist_rate` = `fpl_intel.models.player_points.attack.assist_rate` on the run's silver.
 
     `scoring` overrides `rules["scoring"]`; with neither, raises `KeyError` (no default points).
     """
@@ -229,7 +233,7 @@ def sim_config(
     return SimConfig(
         n_sims=int(n_sims),
         seed=int(seed),
-        assist_rate=float(params["sim"]["assist_rate"]),
+        assist_rate=float(assist_rate),
         scoring=scoring,
         cards=CardRules.from_rules(rules),
     )

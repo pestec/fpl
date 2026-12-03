@@ -116,7 +116,9 @@ def test_yellows_from_game_19_do_not_count() -> None:
 
 
 def test_ban_length_comes_from_rules() -> None:
-    cards = mc.CardRules(yellow_ban_threshold=2, yellow_ban_before_club_game=5, yellow_ban_matches=3)
+    cards = mc.CardRules(
+        yellow_ban_threshold=2, yellow_ban_before_club_game=5, yellow_ban_matches=3
+    )
     _, ban = mc.yellow_ban(np.array([1]), np.array([True]), 4, cards)
     assert ban.tolist() == [3]
 
@@ -142,23 +144,22 @@ def test_position_scoring_reads_scalars_and_maps_and_fails_on_missing_keys() -> 
         mc.position_scoring(SCORING, "ST")
 
 
-def test_sim_config_needs_a_scoring_table_and_reads_params() -> None:
-    params = {"sim": {"assist_rate": 0.8}}
-    rules = {"cards": {"yellow_ban_threshold": 5, "yellow_ban_before_club_game": 19,
-                       "yellow_ban_matches": 1}}
+def test_sim_config_needs_a_scoring_table_and_takes_the_assist_rate() -> None:
+    rules = {
+        "cards": {
+            "yellow_ban_threshold": 5,
+            "yellow_ban_before_club_game": 19,
+            "yellow_ban_matches": 1,
+        }
+    }
     with pytest.raises(KeyError, match="scoring"):
-        mc.sim_config(10, 1, params, rules)
-    cfg = mc.sim_config(10, 1, params, {**rules, "scoring": SCORING})
+        mc.sim_config(10, 1, 0.8, rules)
+    cfg = mc.sim_config(10, 1, 0.8, {**rules, "scoring": SCORING})
     assert cfg.assist_rate == 0.8 and cfg.points("FWD").goal == 4
     with pytest.raises(ValueError):
-        mc.sim_config(0, 1, params, rules, scoring=SCORING)
-
-
-def test_params_yaml_has_the_measured_assist_rate() -> None:
-    from fpl_intel.transform.gold import provenance
-
-    rate = provenance.load_params()["sim"]["assist_rate"]
-    assert 0.5 < rate < 1.0
+        mc.sim_config(0, 1, 0.8, rules, scoring=SCORING)
+    with pytest.raises(ValueError, match="assist_rate"):
+        mc.sim_config(10, 1, 1.2, rules, scoring=SCORING)
 
 
 # --- streams --------------------------------------------------------------------------------
