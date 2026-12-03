@@ -21,6 +21,20 @@ player_attack:
 minutes:
   window_gws: 6
 
+# Availability (T2a). Next GW: chance_of_playing_next_round / 100 when FPL gives one, else the
+# status value below. Later GWs: linear recovery from the next-GW value to 1.0, reaching 1.0
+# `recovery_gws` GWs after the next one; statuses in `no_recovery` keep the next-GW value.
+availability:
+  status_prob:             # used only when chance_of_playing_next_round is null
+    a: 1.0                 # available
+    d: 0.5                 # doubtful (FPL normally sets 25/50/75)
+    i: 0.0                 # injured
+    s: 0.0                 # suspended
+    u: 0.0                 # unavailable (left club / on loan)
+    n: 0.0                 # not eligible (e.g. loanee v parent club)
+  recovery_gws: 3
+  no_recovery: [u]
+
 defensive_contribution:
   threshold_def: 10
   threshold_mid_fwd: 12
