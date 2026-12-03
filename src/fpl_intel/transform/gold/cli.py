@@ -1,11 +1,15 @@
 """`make project` / `make sim`: `python -m fpl_intel.transform.gold.cli project|sim [options]`.
 
-Options: `--gw N`, `--team ID`.
+Options: `--gw N`, `--team ID[,ID...]` (sim only).
 
 `--gw N` is the target GW (first GW projected); the run is as-of GW N-1. Default: the silver
-`gameweeks` row with `is_next`. `project` writes a team-agnostic `projection` run; `sim` writes a
-per-team `decision` run for `--team` (resolver: CLI > FPL_TEAM_ID > config/team.yaml) that
-points at the latest complete projection run.
+`gameweeks` row with `is_next`.
+
+- `project`: one team-agnostic `projection` run with no simulation (`n_sims = 0`).
+- `sim`: one `projection` run **with** player sims (`n_sims` from `config/team.yaml`; steps
+  `project` then `sim_players`), then one `decision` run per team (`sim_squad`) linked to it.
+  Teams: `--team a,b` (CLI) > `FPL_TEAM_ID` > `config/team.yaml`. A decision run that raises is
+  marked failed, the remaining teams still run, and the exit code is 1.
 """
 
 from __future__ import annotations
@@ -16,14 +20,16 @@ import sys
 
 import polars as pl
 
-from fpl_intel.paths import silver_dir
+from fpl_intel.paths import parse_team_ids, silver_dir
 from fpl_intel.paths import team_id as resolve_team_id
 from fpl_intel.transform.gold import registry
-from fpl_intel.transform.gold.runs import GoldError, latest_complete_run, start_run
+from fpl_intel.transform.gold.runs import GoldError, start_run
 
 log = logging.getLogger("fpl_intel.gold")
 
 NOT_IMPLEMENTED = "not implemented yet - phase 2 (T2/T4)"
+COMMANDS = ("project", "sim")
+STEPS_NEEDED = {"project": ("project",), "sim": ("project", "sim_players", "sim_squad")}
 
 
 def next_gw() -> int:
@@ -36,45 +42,64 @@ def next_gw() -> int:
     return int(rows["gw"][0])
 
 
-def run_step(step_name: str, gw: int | None, team: str | None) -> int:
-    step = registry.resolve(step_name)
-    if step is None:  # nothing written: no run, no failed row
-        print(f"make {step_name}: {NOT_IMPLEMENTED}", file=sys.stderr)
+def _team_ids(team: str | None) -> list[int]:
+    return parse_team_ids(team) or [resolve_team_id(None)]
+
+
+def run_step(command: str, gw: int | None, team: str | None) -> int:
+    steps = {name: registry.resolve(name) for name in STEPS_NEEDED[command]}
+    if any(step is None for step in steps.values()):  # nothing written: no run, no failed row
+        print(f"make {command}: {NOT_IMPLEMENTED}", file=sys.stderr)
         return 2
+    teams = _team_ids(team) if command == "sim" else []
     target_gw = gw if gw is not None else next_gw()
-    if step_name == "project":
-        run = start_run(
-            "projection",
-            target_gw,
-            target_gw - 1,
-            model_versions=step.model_versions,
-            n_sims=0,
-        )
-    else:
-        projection = latest_complete_run("projections", kind="projection")
-        if projection is None:
-            print("make sim: no complete projection run; run `make project` first", file=sys.stderr)
-            return 1
-        run = start_run(
+
+    versions: dict[str, str] = {}
+    for name in ("project", "sim_players"):
+        if name in steps:
+            versions.update(steps[name].model_versions)
+    run = start_run(
+        "projection",
+        target_gw,
+        target_gw - 1,
+        model_versions=versions,
+        n_sims=0 if command == "project" else None,
+    )
+    with run:
+        steps["project"].fn(run)
+        if command == "sim":
+            steps["sim_players"].fn(run)
+    print(f"gold run {run.run_id}: {run.status}")
+    if command == "project":
+        return 0
+
+    failed = 0
+    for team_id in teams:
+        decision = start_run(
             "decision",
             target_gw,
             target_gw - 1,
-            team_id=resolve_team_id(team),
-            projection_run_id=projection,
-            model_versions=step.model_versions,
+            team_id=team_id,
+            projection_run_id=run.run_id,
+            model_versions=steps["sim_squad"].model_versions,
         )
-    with run:
-        step.fn(run)
-    print(f"gold run {run.run_id}: {run.status}")
-    return 0
+        try:
+            with decision:
+                steps["sim_squad"].fn(decision)
+        except Exception:  # the run is already marked failed by the context manager
+            log.exception("decision run for team %s failed", team_id)
+            failed += 1
+            continue
+        print(f"gold run {decision.run_id}: {decision.status}")
+    return 1 if failed else 0
 
 
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     parser = argparse.ArgumentParser(prog="fpl_intel.transform.gold.cli")
-    parser.add_argument("step", choices=sorted(registry.STEP_TARGETS))
+    parser.add_argument("step", choices=COMMANDS)
     parser.add_argument("--gw", type=int, default=None, help="target GW (default: next GW)")
-    parser.add_argument("--team", default=None, help="FPL team id (sim only)")
+    parser.add_argument("--team", default=None, help="FPL team id(s), comma separated (sim only)")
     args = parser.parse_args(argv)
     try:
         return run_step(args.step, args.gw, args.team)

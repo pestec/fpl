@@ -6,10 +6,17 @@ left-joined, so a team with no player rows still gets its two rows (xg/xa 0.0, n
 
 from __future__ import annotations
 
+import logging
+
 import polars as pl
 
 from fpl_intel.transform.context import BuildContext
 from fpl_intel.transform.schemas import BOOL, F64, I32, TS, check_unique, col, fail
+
+log = logging.getLogger("fpl_intel.silver")
+
+MIN_PLAYERS = 11  # a full side: fewer players with minutes means the xG sums are understated
+MAX_LISTED = 10
 
 COLS = {
     "team_id": col(I32),
@@ -63,6 +70,31 @@ def _check_team_gw(df: pl.DataFrame, tables: dict) -> None:
 CHECKS = [_check_team_gw]
 
 
+def warn_incomplete(df: pl.DataFrame) -> int:
+    """Warn (not fail) about team-matches built from fewer than 11 players with minutes > 0.
+
+    Returns how many there are. Partial player data (e.g. the 50-player recorded fixtures)
+    deflates `xg`/`xa`, so downstream team strength would be biased low.
+    """
+    short = df.filter(pl.col("n_players") < MIN_PLAYERS).sort("gw", "fixture_id", "team_id")
+    if short.height:
+        listed = "; ".join(
+            f"team {r['team_id']} fixture {r['fixture_id']} (GW{r['gw']}, {r['n_players']} players)"
+            for r in short.head(MAX_LISTED).iter_rows(named=True)
+        )
+        more = f"; ... {short.height - MAX_LISTED} more" if short.height > MAX_LISTED else ""
+        log.warning(
+            "silver.team_gw: %d of %d team-matches built from fewer than %d players with "
+            "minutes > 0, xg/xa understated: %s%s",
+            short.height,
+            df.height,
+            MIN_PLAYERS,
+            listed,
+            more,
+        )
+    return short.height
+
+
 def build(ctx: BuildContext) -> pl.DataFrame:
     if "player_gw" not in ctx.tables:
         raise NotImplementedError("silver.team_gw needs player_gw")
@@ -105,4 +137,6 @@ def build(ctx: BuildContext) -> pl.DataFrame:
         "fixture_id", pl.col("team_id").alias("opponent_team_id"), pl.col("xg").alias("xgc")
     )
     out = out.join(xgc, on=["fixture_id", "opponent_team_id"], how="left")
-    return out.select(list(COLS)).sort(PK)
+    out = out.select(list(COLS)).sort(PK)
+    warn_incomplete(out)
+    return out
