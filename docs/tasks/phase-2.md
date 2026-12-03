@@ -1,0 +1,157 @@
+# Phase 2 — Rules model and simulator: task plan
+
+Source: `docs/phases.md` (Phase 2), `docs/PLAN.md` ("What the current model uses", "Modelling
+layer"), `docs/design/multi-team-plan.md` (owner decision 2026-12-03: any team id, 312597 default).
+Phase 1 gate passed 2026-12-03 (`docs/progress.md`). Owner-approved start relayed 2026-12-03.
+
+```
+T0 team-id refactor + phase-1 findings ─┬─► T1 team strength + fixture rates ─► T2 player points ─┐
+                                        │                                                       ├─► T4 simulator ─► T5 GW13 repro ─► gate
+C2 gold phase-2 contract (tech-lead) ───┴─► T3 gold run infrastructure (gold.runs, writer) ──────┘
+```
+Every task branches from `main`, is reviewed by qa-reviewer and merged into `main` before a dependent
+task starts (CLAUDE.md). T1 and T3 may run in parallel after T0 and C2 (no file overlap).
+
+**Rules for every phase-2 task**
+1. Model code reads parameters from `config/params.yaml` and rules from `config/rules.yaml`; no
+   literals for tunables. Do not change `params.yaml` values (version 0 = the chat model); only add
+   keys the contract names, with the chat-model values, and say so in the report.
+2. Gold is team-agnostic for player-level tables (no `team_id`); per-team gold carries `team_id`
+   (multi-team plan §7).
+3. **As-of cutoff:** every model function takes `as_of_gw` and uses only matches with
+   `gw <= as_of_gw` and, for availability, the latest bootstrap. The GW13 reproduction uses
+   `as_of_gw = 12` (reference: "FPL API data up to GW12").
+4. Seeded randomness only (`config/team.yaml: sim.seed`); offline tests on recorded fixtures or small
+   synthetic frames; long tests `@pytest.mark.slow`.
+5. New dependencies only where the task says (`uv add`), e.g. `numpy` in T1.
+6. Finish with `make test` and `make lint` green; report the branch name, commits and test counts.
+
+---
+
+## T0 — Team id as an input + phase-1 findings (backend-engineer)
+- **Depends on:** nothing (main at 1d7abed or later). Does **not** wait for the CLAUDE.md/PLAN.md
+  wording approval: it is a code refactor that keeps 312597 as the default.
+- **Spec:** `docs/design/multi-team-plan.md` §4–§6, §8 (ingest/build rows only), §9, §10.
+- **Files:** `src/fpl_intel/paths.py` (or new `src/fpl_intel/team.py`), `src/fpl_intel/ingest/fpl_api.py`,
+  `src/fpl_intel/ingest/bronze.py`, `src/fpl_intel/transform/build.py`,
+  `src/fpl_intel/transform/silver/{_entry,my_entry_gw,my_squad,fixtures}.py`, new
+  `src/fpl_intel/transform/silver/entries.py`, `src/fpl_intel/report/data_access.py` (team_id argument;
+  pages keep working with the default), `Makefile`, `config/team.yaml` (comment only),
+  tests under `tests/ingest/`, `tests/transform/`, `tests/report/`, a synthetic second team under
+  `tests/fixtures/fpl/api/entry/<fictional id>/`. Do not edit `docs/` (tech-lead folds the contract
+  delta below into `docs/contracts/bronze.md` v1.4 and `silver.md` v1.2 at merge).
+- **Work:**
+  1. One team-id resolver: CLI `--team` > env `FPL_TEAM_ID` > `config/team.yaml: team_id`; validates a
+     positive int ≤ a configured upper bound (new key in `config/team.yaml`, e.g. `team_id_max`), fails
+     loudly otherwise. Replace the three private readers (`fpl_api.load_team_id`, `_entry.team_id`,
+     `data_access.team_id`).
+  2. Ingest: `--team` accepts a comma-separated list; `full` = shared + default team + listed teams;
+     new mode `team` = bootstrap + per-team endpoints only (`make ingest-team TEAM=<id>`). A 404 on
+     `entry/{id}/` records the error in the manifest, skips that team's remaining endpoints, and the
+     CLI exits non-zero naming the team. Manifest `schema_version: 2` with `team_ids: [...]`; keep
+     `team_id` (= first id). Readers accept v1 manifests as `team_ids = [team_id]`. Add
+     `teams_in_bronze()`. Bronze stays append-only; no existing file is touched.
+  3. Silver: `my_entry_gw` PK `(team_id, gw)`, `my_squad` PK `(team_id, player_id)`, every check per
+     team; new `entries` table (PK `team_id`: `team_name`, `started_event`, `last_picks_gw`,
+     `bronze_run_ts`; **no manager names or other personal fields**). Build every team found in
+     bronze; skip an incomplete non-default team with a logged reason; the default team missing still
+     raises as today. `--team` on build asserts that team is present.
+  4. Makefile: `TEAM` passed as `$(if $(TEAM),--team $(TEAM))` on `ingest`, `ingest-team`, `build`.
+  5. **Finding (a):** the atomic silver swap in `transform/build.py` (~L190–212) must keep
+     `data/silver/.gitkeep` (recreate it in the new directory before the swap, or exclude it). Test:
+     a build into a data dir containing `silver/.gitkeep` leaves it in place.
+  6. **Finding (b):** the fixtures validator (`silver/fixtures.py` ~L60) uses a literal `10`; derive it
+     from the teams table (`n_teams // 2`). Keep the owner-approved rule: a GW with a different count
+     passes only if no team plays more than twice, and is logged `BLANK/DOUBLE`. Test with a synthetic
+     blank GW and double GW.
+- **Acceptance tests:**
+  - Resolver precedence and validation (CLI > env > config; bad ids fail loudly).
+  - Ingest over the recorded fixtures with two teams (default + synthetic): files under both
+    `entry/{id}/`; manifest v2 `team_ids`; `team` mode fetches only bootstrap + entry endpoints;
+    404 team recorded and non-zero exit; a v1 manifest still reads.
+  - Silver with two teams: PKs unique, per-team checks, sell prices per team equal to the single-team
+    result for 312597 (no cross-team leakage), `entries` has no personal columns.
+  - Rebuild twice gives identical fingerprints (excluding `built_at`); `.gitkeep` survives the build.
+  - Existing tests (incl. `tests/test_e2e_phase1.py`) pass; the Streamlit `data_access` works with the
+    default team and an explicit team id.
+  - `make test` and `make lint` green.
+
+**T0 contract delta (tech-lead folds it in at merge):** bronze v1.4 = manifest v2 (`team_ids`), mode
+`team`, `teams_in_bronze()`; silver v1.2 = `my_entry_gw` PK `(team_id, gw)`, `my_squad` PK
+`(team_id, player_id)`, per-team checks, new `entries`, skip rule for incomplete non-default teams,
+fixtures count derived from teams.
+
+## C2 — Gold phase-2 contract (tech-lead, quant-researcher sign-off)
+- **Depends on:** T0 merged (for team-agnostic keys).
+- **Output:** `docs/contracts/gold-phase2.md`: `gold.runs` (migration plan §7.1 + multi-team §7:
+  `run_kind`, `team_id` nullable, `projection_run_id`), `gold.team_strength`, `gold.fixture_rates`,
+  `gold.projections` (per player per fixture, every component a column), `gold.sim_player`,
+  `gold.sim_hist`, `gold.sim_squad` (`plan_id='hold'`, per team); run-partitioned storage
+  `data/gold/{table}/run_id={run_id}/part.parquet` (Q-N6); inputs hash definition; haul/blank
+  thresholds (haul ≥ 10, blank ≤ 2, from params; captain basis = player, spec Q2).
+- **Acceptance:** quant-researcher reviews the contract (sign-off recorded in `docs/progress.md`),
+  including `gold.runs` (open follow-up from D1).
+
+## T1 — Team strength and fixture goal rates (quant-researcher)
+- **Depends on:** T0, C2.
+- **Files:** `src/fpl_intel/models/team_strength.py`, tests under `tests/models/`; `uv add numpy`.
+- **Spec:** PLAN "Team strength" and "Fixture goals" rows: attack/defence index vs league average
+  from `silver.team_gw` xG/xGC, 60 % season / 40 % last 5 GWs, home 1.07 / away 0.93 (params);
+  Poisson rate per side per fixture; CS probability = e^−(goals conceded rate). Functions take
+  `as_of_gw`. Output frames match `gold.team_strength` and `gold.fixture_rates` (C2).
+- **Acceptance:** unit tests per function on synthetic data (hand-checkable numbers); on the recorded
+  fixtures with `as_of_gw=12`, GW13 fixture rates are printed beside `docs/reference/gw13.md` in the
+  task report (not yet a pass/fail gate; T5 is).
+
+## T2 — Player points components (quant-researcher)
+- **Depends on:** T1 merged.
+- **Files:** `src/fpl_intel/models/player_points.py` (+ submodules if large), tests.
+- **Spec:** PLAN "Player attack", "Minutes", "Other points", "Availability" rows and the modelling
+  layer item 2: one tested function each for minutes (P60, P1–59, xmins over last 6), goals (xG share
+  × team goals, 50/50 season/last 6), assists (xA share), clean sheet, goals conceded, saves, DC hit
+  rate (DEF 10+, MID/FWD 12+), bonus, availability scaling (status, chance of playing), set-piece
+  multiplier. Points per component from `config/rules.yaml` scoring (add a `scoring` section to
+  rules only if missing, with a source note, and flag it in the report). Output = `gold.projections`
+  rows for the next 6 GWs (`horizon_gws`), one row per player per fixture (doubles give two rows).
+- **Acceptance:** each component tested in isolation; expected-points sum equals the components;
+  double GW and blank GW cases; no player numbers hard-coded.
+
+## T3 — Gold run infrastructure (backend-engineer)
+- **Depends on:** T0, C2. Parallel with T1/T2 (no shared files).
+- **Files:** `src/fpl_intel/gold/` or `src/fpl_intel/transform/gold/` (per C2): run id, inputs hash
+  (silver fingerprints + params + rules + team config), `gold.runs` writer, run-partitioned Parquet
+  writer/reader, DuckDB views over the partitions; `make project` / `make sim` entry points that call
+  the model functions through a registry (stubs until T2/T4 land).
+- **Acceptance:** same inputs → same inputs hash; a run writes its partition and a `gold.runs` row;
+  an older run stays readable; a failed run is marked `failed`; offline tests.
+
+## T4 — Monte Carlo simulator (quant-researcher)
+- **Depends on:** T2, T3 merged.
+- **Files:** `src/fpl_intel/sim/montecarlo.py`, tests.
+- **Spec:** phases.md Phase 2 + PLAN "Monte Carlo": per-fixture Poisson goals, goals/assists assigned
+  by xG/xA share, minutes rolled, yellow cards rolled per match with the 5-card ban (rules.yaml)
+  removing the next match; vectorised NumPy; seeded. Outputs `gold.sim_player` (mean, P10/P50/P90,
+  haul %, blank %), `gold.sim_hist`, and `gold.sim_squad` hold rows per team (`team_id`).
+  `make project` and `make sim` work end to end.
+- **Acceptance:** same seed → byte-identical outputs; 5,000 sims for GW+1..GW+6 run in a stated time
+  on the laptop (report it; `slow` test); sim means converge to T2 expected points within tolerance.
+
+## T5 — GW13 reproduction harness (quant-researcher)
+- **Depends on:** T4 merged.
+- **Files:** `src/fpl_intel/models/reference_check.py` (or a test), reading `docs/reference/gw13.md`
+  values through a small parser or a checked-in machine-readable copy under `tests/fixtures/`.
+- **Spec:** run the model with `as_of_gw = 12`, compare GW13 fixture goal rates and the player
+  means / haul % / blank % in `docs/reference/gw13.md`, plus team 312597's XI expectation (~58).
+- **Acceptance:** a table of model vs reference with % error; within ~5 % on the gate players
+  (Haaland, Tavernier, Jacquet and the rest of the list); misses explained, not tuned away (any
+  parameter change is a challenger with a backtest, CLAUDE.md).
+
+## Gate (qa-reviewer + ops-runner)
+- `docs/phases.md` Phase 2 gate: GW13 numbers within ~5 %; same seed identical output; 5,000 sims in
+  reasonable time. ops-runner runs `make build && make project && make sim` on live bronze;
+  qa-reviewer runs T5 and the determinism check. Evidence goes to `docs/progress.md`, then stop for
+  the owner.
+
+## Status
+- T0: delegated to backend-engineer (2026-12-03).
+- C2, T1–T5: not started.
