@@ -112,9 +112,16 @@ def _use_silver(table: str) -> bool:
     return _silver_file(table).is_file()
 
 
-def _fixture_gw() -> int:
+class UnknownTeamError(LookupError):
+    """The requested team has no rows in silver and no recorded fixtures."""
+
+
+def _fixture_gw(tid: int | None = None) -> int:
     """The GW of the recorded picks the fixtures represent (highest recorded event folder)."""
-    base = FIXTURE_API / "entry" / str(team_id()) / "event"
+    tid = team_id() if tid is None else tid
+    base = FIXTURE_API / "entry" / str(tid) / "event"
+    if not base.is_dir():
+        raise UnknownTeamError(f"team {tid} has no recorded fixtures under {base}")
     return max(int(p.name) for p in base.iterdir() if p.is_dir() and p.name.isdigit())
 
 
@@ -201,13 +208,14 @@ def _player_gw_fx() -> pl.DataFrame:
     return _frame("player_gw", recs).sort("player_id", "fixture_id")
 
 
-def _my_squad_fx() -> pl.DataFrame:
-    gw = _fixture_gw()
-    picks = _json(f"entry/{team_id()}/event/{gw}/picks.json")["picks"]
+def _my_squad_fx(tid: int | None = None) -> pl.DataFrame:
+    tid = team_id() if tid is None else tid
+    gw = _fixture_gw(tid)
+    picks = _json(f"entry/{tid}/event/{gw}/picks.json")["picks"]
     by_id = {e["id"]: e for e in _bootstrap()["elements"]}
     recs = [
         {
-            "team_id": team_id(),
+            "team_id": tid,
             "gw": gw,
             "slot": p["position"],
             "player_id": p["element"],
@@ -262,5 +270,22 @@ def player_gw(player_id: int | None = None) -> pl.DataFrame:
     return df if player_id is None else df.filter(pl.col("player_id") == player_id)
 
 
-def my_squad() -> pl.DataFrame:
-    return _load("my_squad")
+def _team_rows(table: str, tid: int | None) -> pl.DataFrame:
+    """`table` filtered to one team (default: the resolver's); clear error when it has no rows."""
+    tid = team_id() if tid is None else tid
+    if _use_silver(table):
+        df = pl.read_parquet(_silver_file(table)).filter(pl.col("team_id") == tid)
+        if df.height == 0:
+            raise UnknownTeamError(f"team {tid} has no rows in silver.{table}")
+        return df
+    if table == "my_squad":
+        return _my_squad_fx(tid)
+    raise UnknownTeamError(f"team {tid}: silver.{table} is not built and has no recorded fixtures")
+
+
+def my_squad(team_id: int | None = None) -> pl.DataFrame:
+    return _team_rows("my_squad", team_id)
+
+
+def my_entry_gw(team_id: int | None = None) -> pl.DataFrame:
+    return _team_rows("my_entry_gw", team_id)

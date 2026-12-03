@@ -18,7 +18,7 @@ import polars as pl
 from fpl_intel.ingest.bronze import latest_files_glob
 from fpl_intel.transform.context import BuildContext, extract, read_json
 from fpl_intel.transform.schemas import BOOL, I32, POSITIONS, UTF8, col, fail
-from fpl_intel.transform.silver._entry import req, rules, team_id
+from fpl_intel.transform.silver._entry import req, rules
 
 T = "my_squad"
 log = logging.getLogger("fpl_intel.silver")
@@ -41,7 +41,7 @@ COLS = {
     "sell_price": col(I32, src=None),
     "bronze_run_ts": col(UTF8, src=None),
 }
-PK = ["player_id"]
+PK = ["team_id", "player_id"]
 _ALL = list(COLS)
 
 
@@ -52,24 +52,36 @@ def sell_price(now_cost: int, purchase_price: int, share: float | str) -> int:
     return purchase_price + math.floor((now_cost - purchase_price) * Fraction(str(share)))
 
 
-def _check_squad(df: pl.DataFrame, tables: dict) -> None:
+def _check_one_squad(df: pl.DataFrame, who: str) -> None:
     sq = rules()["squad"]
     if df.height != sq["size"]:
-        fail(T, f"squad must have {sq['size']} rows", f"{df.height}")
+        fail(T, f"squad must have {sq['size']} rows", f"{who}{df.height}")
     counts = {p: int((df["position"] == p).sum()) for p in POSITIONS}
     if counts != {p: sq["positions"][p] for p in POSITIONS}:
-        fail(T, f"positions must be {sq['positions']}", f"{counts}")
+        fail(T, f"positions must be {sq['positions']}", f"{who}{counts}")
     clubs = df.group_by("club_id").len().filter(pl.col("len") > sq["max_per_club"])
     if clubs.height:
-        fail(T, f"more than {sq['max_per_club']} players from one club", f"{clubs.rows()}")
+        fail(T, f"more than {sq['max_per_club']} players from one club", f"{who}{clubs.rows()}")
     if int(df["is_captain"].sum()) != 1 or int(df["is_vice_captain"].sum()) != 1:
-        fail(T, "exactly one captain and one vice-captain required")
+        fail(T, "exactly one captain and one vice-captain required", who.rstrip(": "))
     bad = df.filter(
         (pl.col("sell_price") > pl.max_horizontal("now_cost", "purchase_price"))
         | (pl.col("sell_price") < pl.min_horizontal("now_cost", "purchase_price"))
     )
     if bad.height:
-        fail(T, "sell_price outside [min, max] of now_cost and purchase_price", f"{bad.rows()[:3]}")
+        fail(
+            T,
+            "sell_price outside [min, max] of now_cost and purchase_price",
+            f"{who}{bad.rows()[:3]}",
+        )
+
+
+def _check_squad(df: pl.DataFrame, tables: dict) -> None:
+    """Every rule is checked per team (silver contract v1.2)."""
+    if df.height == 0:
+        fail(T, "must not be empty")
+    for tid in df["team_id"].unique(maintain_order=True).to_list():
+        _check_one_squad(df.filter(pl.col("team_id") == tid), f"team {tid}: ")
 
 
 CHECKS = [_check_squad]
@@ -109,7 +121,11 @@ def build(ctx: BuildContext) -> pl.DataFrame:
         raise NotImplementedError("silver.my_squad needs player_gw")
     if "players" not in ctx.tables:
         raise NotImplementedError("silver.my_squad needs players")
-    tid = team_id()
+    return pl.concat([_team_squad(ctx, tid) for tid in ctx.team_ids()])
+
+
+def _team_squad(ctx: BuildContext, tid: int) -> pl.DataFrame:
+    """One team's squad, from that team's own picks, transfers, chips and history only."""
     share = rules()["prices"]["sell_profit_share"]
     _, entry = ctx.latest_json(T, f"entry/{tid}/entry.json")
     started = req(T, entry, "started_event", "entry.json")
