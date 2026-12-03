@@ -188,7 +188,7 @@ def latest_files_glob(pattern: str, source: str = "fpl") -> dict[str, tuple[RunI
 
 
 def team_files(source: str = "fpl") -> dict[int, set[str]]:
-    """Every team id with at least one stored `entry/{id}/...` file -> its relative paths (all runs)."""
+    """Every team id with a stored `entry/{id}/...` file -> its relative paths (all runs)."""
     out: dict[int, set[str]] = {}
     for run in list_runs(source):
         for rel in run.files:

@@ -212,9 +212,11 @@ def _team(client, run, tid: int) -> None:
     """One team's endpoints. A 404 on `entry/{id}/` means the team does not exist: the error is
     recorded and the team's other endpoints are skipped (shared data is unaffected)."""
     base = f"entry/{tid}"
-    if _fetch(client, run, f"{base}/", f"{base}/entry.json") is None:
-        if run.errors[-1]["error"] == "HTTP 404":
-            return
+    if (
+        _fetch(client, run, f"{base}/", f"{base}/entry.json") is None
+        and run.errors[-1]["error"] == "HTTP 404"
+    ):
+        return
     history = _fetch(client, run, f"{base}/history/", f"{base}/history.json", _check_history)
     _fetch(client, run, f"{base}/transfers/", f"{base}/transfers.json")
     if history is not None:
@@ -290,7 +292,8 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     print(summary)
     for tid in missing:
-        print(f"team {tid} not found (HTTP 404 on entry/{tid}/); nothing stored for it", file=sys.stderr)
+        msg = f"team {tid} not found (HTTP 404 on entry/{tid}/); nothing stored for it"
+        print(msg, file=sys.stderr)
     return 0 if complete else EXIT_NOT_FOUND
 
 
