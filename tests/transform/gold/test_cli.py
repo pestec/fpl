@@ -52,8 +52,10 @@ def test_stub_exits_nonzero_with_message_and_writes_nothing(command, silver_stub
     assert read_runs().height == 0
 
 
-def test_sim_with_only_some_steps_writes_nothing(silver_stub, capsys) -> None:
+def test_sim_with_only_some_steps_writes_nothing(silver_stub, capsys, monkeypatch) -> None:
     registry.register("project", lambda run: None, {})
+    # fpl_intel.sim.pipeline exists since T4a: point one step at a module that does not
+    monkeypatch.setitem(registry.STEP_TARGETS, "sim_squad", ("fpl_intel.sim.not_a_module", "x"))
     assert cli.main(["sim"]) == 2
     assert "not implemented yet" in capsys.readouterr().err
     assert read_runs().height == 0
