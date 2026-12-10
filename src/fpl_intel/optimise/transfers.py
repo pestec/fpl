@@ -154,9 +154,13 @@ def _players(squad: pl.DataFrame, prices: pl.DataFrame, sr: SquadRules) -> dict[
     if prices["now_cost"].null_count():
         raise ValueError("prices has null now_cost")
     out: dict[int, _Player] = {}
-    for pid, pos, club, cost in prices.select("player_id", "position", "club_id", "now_cost").rows():
+    for pid, pos, club, cost in prices.select(
+        "player_id", "position", "club_id", "now_cost"
+    ).rows():
         out[int(pid)] = _Player(str(pos), int(club), int(cost), int(cost), False)
-    for pid, pos, club, sell in squad.select("player_id", "position", "club_id", "sell_price").rows():
+    for pid, pos, club, sell in squad.select(
+        "player_id", "position", "club_id", "sell_price"
+    ).rows():
         out[int(pid)] = _Player(str(pos), int(club), int(sell), None, True)
     owned = [p for p in out.values() if p.owned]
     counts = {pos: sum(p.position == pos for p in owned) for pos in sr.positions}
@@ -322,13 +326,18 @@ def _frames(
         paid = n - free
         ft_after = min(cap_ft, ft - free + 1)
         squad = pl.DataFrame(
-            {"player_id": path.squads[k], "position": [players[i].position for i in path.squads[k]]},
+            {
+                "player_id": path.squads[k],
+                "position": [players[i].position for i in path.squads[k]],
+            },
             schema={"player_id": pl.Int32, "position": pl.Utf8},
         )
         lu = best_lineup(squad, xpts_by_gw, gw, rules, params)
         lineups.append(lu.with_columns(pl.lit(plan_id).alias("plan_id")))
         xi = lu.filter(pl.col("role") == XI)
-        xi_xpts = float(xi["xpts"].sum()) + extra * float(xi.filter(pl.col("is_captain"))["xpts"].sum())
+        xi_xpts = float(xi["xpts"].sum()) + extra * float(
+            xi.filter(pl.col("is_captain"))["xpts"].sum()
+        )
         bench = float(lu.filter(pl.col("role") == BENCH)["xpts"].sum())
         objective += decay ** (gw - gws[0]) * (xi_xpts + bench_w * bench) - hit * paid
         plans.append(

@@ -286,7 +286,8 @@ def test_hand_solved_bank_then_double_free_transfer():
     assert p1["ft_before"].to_list() == [1, 2] and p1["free_used"].to_list() == [0, 2]
     assert p1["ft_after"].to_list() == [2, 1] and p1["hit_cost"].to_list() == [0, 0]
     # GW1: GK 4 + 13 (6) + 12, 15 (5) + seven 4.0 + captain 6 = 54
-    # GW2 p1: GK 4 + 101, 102 (8) + 13 (6) + seven 4.0 + captain 8 = 62; hold: 4 + 6 + nine 4.0 + 6 = 52
+    # GW2 p1: GK 4 + 101, 102 (8) + 13 (6) + seven 4.0 + captain 8 = 62
+    # GW2 hold: GK 4 + 13 (6) + nine 4.0 + captain 6 = 52
     assert p1["xi_xpts"].to_list() == pytest.approx([54.0, 62.0])
     assert plan_rows(res, "hold")["xi_xpts"].to_list() == pytest.approx([54.0, 52.0])
     assert p1["objective"][0] == pytest.approx(116.0)
@@ -420,5 +421,7 @@ def test_full_pool_700_players_six_gws():
     t0 = time.perf_counter()
     res = run(cands=cands, xp_rows=rows, gws=gws, bank=10, ft=1, sell=sell)
     elapsed = time.perf_counter() - t0
-    print(f"700-player pool, 6 GWs: {elapsed:.1f} s, status {plan_rows(res, 'p1')['solver_status'][0]}")
+    p1 = plan_rows(res, "p1")
+    print(f"700 players, 6 GWs: {elapsed:.1f} s, {p1['solver_status'][0]}, {p1['n_transfers']}")
+    assert elapsed < 2 * float(PARAMS["optimise"]["time_limit_s"])
     assert set(plan_rows(res, "p1")["solver_status"]) <= {"optimal", "time_limit"}
