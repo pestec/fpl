@@ -171,4 +171,4 @@ def test_solver_settings_follow_contract():
     s = C.solver(7)
     assert isinstance(s, pulp.PULP_CBC_CMD)
     assert s.msg is False and s.timeLimit == 7.0
-    assert s.optionsDict.get("threads") == 1
+    assert s.optionsDict.get("threads") is None  # serial default; -threads 1 crashes CBC (T3a)
