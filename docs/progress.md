@@ -17,6 +17,22 @@ Template:
 
 ---
 
+## 2026-12-10 — Phase 3 — T3a merged (transfer IP, hold + p1) · main red from a docs change
+- Branches T3a `worktree-agent-a4cf107f7cea5a980` (c1dd8fd, 839a188, 3cefbd6) + T3a-fix
+  `…a56e42fc5362ac77b` (3c84b98, f2bc1f8) + T3a-fix2 `…a42e67c35d3d5810d` (fc4c1b8, ccb7741) → main 03432e7.
+  Worktrees and branches removed. A directory for a4cf… stays on disk (Windows "Invalid argument"); it is
+  deregistered from git and safe to delete by hand.
+- Agent(s): quant-researcher ×3; qa-reviewer BLOCK (pool lost 2.49 pts on an adversarial market), then PASS.
+- What: `optimise/transfers.py` `plan_transfers` (6-GW IP over the whole market: budget with sell prices,
+  2/5/5/3, 3/club, FT banking to 5, hits, max transfers per GW, §3 objective; hold + p1 frames);
+  `_constraints.solver` without threads. Contract gold-phase3 v0.4.
+- Evidence: QA re-ran the adversarial market (p1 optimal, 222.3141 = full-market optimum by construction);
+  700×6 solves optimal in 17.9–18.2 s; the branch had 930 passed, ruff clean.
+- **main after merge: 928 passed, 2 failed.** Both failures are BL-001 backlog-dashboard tests that pin the live
+  `docs/phases.md` (5 phases); the 60600d3 re-sequencing added phase 6. Not T3a. BL-fix (backend-engineer)
+  dispatched: make the real-docs smoke tests structural. **Hold T3b/T4 until main is green.**
+- Follow-up: test an owned player missing from `prices` (held/sold, never bought).
+
 ## 2026-12-10 — Direction change: public platform for all FPL managers (owner)
 - Owner: fpl-intel is "a platform for all FPL players to make informed decisions on their transfers,
   whether to transfer or keep the current team and the best first eleven", "similar but much better

@@ -147,6 +147,22 @@ optimise:
 These are neutral starting values, not tuned results. Tuning them is backlog #5/#6 (challengers).
 
 ## 10. Changelog
+- **v0.4 (2026-12-10)**: T3a merged (QA PASS after one BLOCK).
+  - **§1 solver:** CBC in its **default serial mode, no threads option** (the bundled Windows CBC crashes
+    with `-threads 1` once a problem branches; QA reproduced it). Determinism comes from building the
+    model in sorted player-id order, so the same inputs in any row order give identical output.
+  - **§1/§3 market:** the transfer IP sees the **whole buyable market** (every player in `prices` plus
+    the owned squad); there is **no candidate pool** (a pool was tried and removed: it kept 567–673 of
+    ~700 players and was provably lossless only within one GW). An owned player missing from `prices` can
+    be held or sold but not bought.
+  - **Tie-break:** step = min(1e-6, 1e-3 / (Σ quota × n_players + 1)) per plan, spread over the GWs, owned
+    players ranked first, then by id. The total perturbation is < 1e-3 pts. Preferring the lower id among
+    exact clones is best-effort at ~700 players (the step is below CBC's tolerance).
+  - **§3:** a player owned at the start cannot be bought back in the same plan once sold. `solver_gap`
+    is 0.0 when optimal and null on `time_limit` (PuLP does not expose CBC's bound).
+  - **§3 inputs:** `squad` = `my_squad` rows (player_id, position, club_id, sell_price); `prices` = buyable
+    players (player_id, position, club_id, now_cost); `entry_state` (bank, free_transfers).
+  - Runtime: 700 players × 6 GWs solves to optimal in about 18 s on the laptop.
 - **v0.3.1 (2026-12-10)**: T7 merged (QA PASS after one BLOCK). §7: `card_risk.yellow_cards_season` =
   Σ silver `player_gw.yellow_cards` for gw ≤ as_of_gw (never `players.yellow_cards`); yellows count up to
   and including the club's 19th league game; `p_ban_next_gw` per match = p_available × (p60 + p1_59) ×
