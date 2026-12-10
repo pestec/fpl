@@ -149,10 +149,13 @@ a module constant; a test asserts they match).
 - `tasks_df(board)`, `items_df(board)`, `progress_df(board)`, `phase_summary_df(board)`
   (phase, title, status, tasks_done, tasks_total, open_items) as Polars frames for the page.
 
-Expected on today's docs (use in the smoke test over the **real** `docs/`, read-only): phases 1–5
-found; phases 1 and 2 `done`; phase 3 `in-progress`; phases 4 and 5 `not-started`; phase-3 tasks
-(O1, P0, R1, R2, T1, T2, T3a, T3b, T4, T5, T6, T7, T8a, T9, T10) all `planned`; phase-1 T1 `done`
-merged 2026-12-02; ≥ 16 backlog items; 0 parser warnings on phases/tasks.
+Expected on the real docs (smoke test over a tmp copy of the **real** `docs/`). Assert only facts
+that stay true as phases progress (v0.1.1, QA finding: the real docs move while a branch is open):
+phases 1–5 found; phases 1 and 2 `done`; phase-1 T1 `done` merged 2026-12-02; phase-2 T2 `done` via
+T2a…T2f; all phase-3 ids (O1, P0, R1, R2, T1, T2, T3a, T3b, T4, T5, T6, T7, T8a, T9, T10) present;
+**every task is `done` iff a merged progress entry (or a passed gate) proves it, else `planned`**
+(check the rule, not a frozen list); ≥ 16 backlog items; 0 parser warnings on phases/tasks.
+Don't assert the status of phases 3–5.
 
 ## 6. Page `app/pages/4_Backlog.py`
 Read on every rerun (the docs are small; no cache, or a cache keyed by file mtimes). Sections:
