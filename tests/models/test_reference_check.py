@@ -5,6 +5,9 @@ silver; on it the harness reproduces the live-silver table exactly (T5 report). 
 is `reference_check.gate_verdict` (tolerance definition in its docstring, T6b): unit-tested here
 on synthetic tables, and asserted on the real 6,000-sim run as `xfail(strict=True)` while Barnes
 and Rogers miss (T6b report: input differences, not noise).
+
+Every GW13 reference run uses the repro profile `REPRO_OVERRIDES` (bonus.scale 0, ADR 0002) on top
+of the champion params, which carry full bonus since params v2.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from fpl_intel.models.reference_check import (
     DEFAULT_SILVER,
     GATE_MIN_SIMS,
     PLAYER_METRICS,
+    REPRO_OVERRIDES,
     TABLE_SCHEMA,
     XI_METRICS,
     apply_override,
@@ -51,7 +55,7 @@ def reference() -> dict:
 
 @pytest.fixture(scope="module")
 def fast_table() -> pl.DataFrame:
-    table, _ = reference_check(DEFAULT_SILVER, seed=SEED, n_sims=FAST_SIMS)
+    table, _ = reference_check(DEFAULT_SILVER, seed=SEED, n_sims=FAST_SIMS, profile=REPRO_OVERRIDES)
     return table
 
 
@@ -179,9 +183,39 @@ def test_silver_mapping_and_directory_agree(fast_table):
     assert run.checked_matches == pl.read_parquet(DEFAULT_SILVER / "player_gw.parquet").height
 
 
+# --- the repro profile (ADR 0002) ---------------------------------------------------------------
+
+
+def test_repro_profile_is_bonus_zero_and_the_champion_is_full_bonus():
+    assert REPRO_OVERRIDES == {"bonus.scale": 0}
+    champion = load_params()
+    assert champion["bonus"]["scale"] == 1  # params v2: live projections carry full bonus
+    assert apply_override(champion, REPRO_OVERRIDES)["bonus"]["scale"] == 0
+
+
+def test_reference_check_applies_the_repro_profile_by_default(fast_table):
+    """The default run is the champion params with bonus.scale 0 applied in code: equal to an
+    explicit scale-0 copy, and different from the champion as it stands (profile=None)."""
+    explicit, run = reference_check(
+        DEFAULT_SILVER,
+        params=apply_override(load_params(), {"bonus.scale": 0}),
+        seed=SEED,
+        n_sims=FAST_SIMS,
+        profile=None,
+    )
+    assert explicit.equals(fast_table)
+    assert (run.projections["pts_bonus"] == 0).all()
+    default, _ = reference_check(DEFAULT_SILVER, seed=SEED, n_sims=FAST_SIMS)
+    assert default.equals(fast_table)
+    champion, champ_run = reference_check(DEFAULT_SILVER, seed=SEED, n_sims=FAST_SIMS, profile=None)
+    assert (champ_run.projections["pts_bonus"] > 0).any()
+    means = pl.col("metric") == "mean"
+    assert champion.filter(means)["model"].sum() > fast_table.filter(means)["model"].sum()
+
+
 def test_bonus_override_is_in_memory_only():
     params_text = (REPO_ROOT / "config" / "params.yaml").read_text(encoding="utf-8")
-    # champion params have bonus.scale 0 (T6b); the what-if adds full bonus back in memory
+    # the repro profile has bonus.scale 0 (ADR 0002); the what-if adds full bonus back in memory
     no_bonus, _ = reference_check(DEFAULT_SILVER, seed=SEED, n_sims=FAST_SIMS)
     base, _ = reference_check(
         DEFAULT_SILVER, seed=SEED, n_sims=FAST_SIMS, params_override={"bonus.scale": 1.0}
@@ -217,6 +251,7 @@ def test_cli_prints_table_and_summary(capsys):
     out = capsys.readouterr().out
     assert "Haaland" in out and "xi_mean" in out
     assert "override {'bonus.scale': 0.25}" in out
+    assert f"params v{load_params()['version']} + repro profile {{'bonus.scale': 0}}" in out
     assert "fixture rates: mean abs % error" in out
     assert "GATE: FAIL" in out  # 50 sims: below the gate's 6,000
     assert f"50 sims: the gate is defined at >= {GATE_MIN_SIMS}" in out
@@ -343,7 +378,8 @@ def test_haul_and_blank_are_notes_not_gates():
 
 @pytest.fixture(scope="module")
 def full_table() -> pl.DataFrame:
-    table, _ = reference_check(DEFAULT_SILVER, seed=SEED)  # n_sims default = 6,000
+    # n_sims default = 6,000; bonus.scale 0 through the repro profile, not the champion params
+    table, _ = reference_check(DEFAULT_SILVER, seed=SEED, profile=REPRO_OVERRIDES)
     return table
 
 

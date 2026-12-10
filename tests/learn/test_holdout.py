@@ -239,6 +239,11 @@ def test_variant_params_in_memory_only(params) -> None:
     assert json.dumps(params, sort_keys=True, default=str) == before
     assert load_params()["player_attack"]["share_denominator"] == "team_strength"  # T6b
     assert ho.variant_params(params, "champion") == params
+    # params v2 (ADR 0002): the champion has full bonus; `v1` is the previous champion, scale 0
+    assert ho.variant_params(params, "champion")["bonus"]["scale"] == 1
+    v1 = ho.variant_params(params, "v1")
+    assert v1["bonus"]["scale"] == 0
+    assert v1["player_attack"]["share_denominator"] == "team_strength"
 
 
 def test_share_denominator_default_and_validation(params) -> None:
@@ -295,7 +300,7 @@ def test_holdout_on_extract_is_deterministic(silver12, params, rules) -> None:
 
 def test_holdout_needs_the_champion(silver12) -> None:
     with pytest.raises(ValueError, match="champion"):
-        ho.holdout(silver12, [12], variants=("bonus1",), reference_sims=None)
+        ho.holdout(silver12, [12], variants=("v1",), reference_sims=None)
 
 
 def test_cli_prints_and_writes_only_out(silver12, tmp_path, capsys, monkeypatch) -> None:

@@ -95,12 +95,13 @@ CI_LEVEL = 0.90
 CHAMPION = "champion"
 
 # name -> (existing-key params override, share denominator or None for the params value)
-# The champion is `config/params.yaml` as it stands (params version 1 since T6b: bonus.scale 0,
-# share_denominator team_strength); `v0` is the previous champion (version 0) for comparison.
+# The champion is `config/params.yaml` as it stands (params version 2 since P0: bonus.scale 1,
+# share_denominator team_strength); `v0` (version 0) and `v1` (version 1: bonus.scale 0, the
+# T6a `bonus0`) are the previous champions, kept for comparison.
 VARIANTS: dict[str, tuple[dict[str, Any], str | None]] = {
     "champion": ({}, None),
     "v0": ({"bonus.scale": 1.0}, "player_attack"),
-    "bonus1": ({"bonus.scale": 1.0}, None),
+    "v1": ({"bonus.scale": 0}, None),
     "bonus025": ({"bonus.scale": 0.25}, None),
     "denom_pa": ({}, "player_attack"),
 }
@@ -365,8 +366,9 @@ def subsets(rows: pl.DataFrame, long_play: int) -> dict[str, pl.DataFrame]:
 def reference_mae(
     params: Mapping[str, Any], rules: Mapping[str, Any], seed: int, n_sims: int
 ) -> dict[str, float]:
-    """GW13 reference player-mean abs % error (`reference_check`, offline extract)."""
-    table, _ = reference_check(params=params, rules=rules, seed=seed, n_sims=n_sims)
+    """GW13 reference player-mean abs % error (`reference_check`, offline extract), on the
+    variant's own params (no repro profile, so the bonus variants differ)."""
+    table, _ = reference_check(params=params, rules=rules, seed=seed, n_sims=n_sims, profile=None)
     err = table.filter((pl.col("kind") == "player") & (pl.col("metric") == "mean"))["pct_error"]
     err = err.drop_nulls().abs()
     return {

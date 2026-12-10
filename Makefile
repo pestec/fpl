@@ -18,7 +18,7 @@ help:
 	@echo   build      bronze to silver to gold features        (phase 1)
 	@echo   project    team ratings + player projections        (phase 2)
 	@echo   sim        Monte Carlo simulation                   (phase 2)
-	@echo   repro      GW13 model vs reference table, offline extract (phase 2; SETS="bonus.scale=0")
+	@echo   repro      GW13 model vs reference table, offline extract (phase 2; bonus.scale=0 profile; SETS="bonus.scale=1")
 	@echo   holdout    hold-out backtest GW6-12, read-only (phase 2; SILVER= FROM= TO= SEED= OUT=)
 	@echo   report     optimisers + weekly Markdown report      (phase 3)
 	@echo   app        Streamlit dashboard                      (phase 3)
