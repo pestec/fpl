@@ -17,6 +17,20 @@ Template:
 
 ---
 
+## 2026-12-10 — Phase 3 — O1 done (live ingest + build) · hook fixed · P0, T1, T2 dispatched
+- O1 (ops-runner): `make ingest` exit 0, bronze `data/bronze/fpl/14/20261210T155742Z`, 901 files, 0
+  errors, 451 s; `make build` exit 0, 7 s, silver built_at 2026-12-10T16:05:25Z. Rows: teams 20,
+  gameweeks 38, players 679, fixtures 380, prices_daily 2031, player_gw 9267, team_gw 280,
+  my_entry_gw 14, my_squad 15, entries 1, top100_picks 3000. No BLANK/DOUBLE, no validation warnings.
+  Finished GWs 1–14; next **GW15, deadline 2026-12-12 13:30 UTC**. 312597 GW14: sum(now_cost) 1010,
+  sum(sell) 987, bank 23, FPL value 1031 (price moves since the GW14 snapshot; the known phase-2 item).
+  312597 made 1 free transfer (cost 0) in each of GW10–14, so T1 should derive **1 FT for GW15**.
+- Hook: the owner added `.claude/hooks/run_tests_if_code.py`; tech-lead tested it (docs path exit 0;
+  src path runs the fast suite, exit 0, 100 s while O1 was running) and committed it unchanged
+  (04ec2a3) so agent worktrees have it.
+- Dispatched in parallel, each in its own worktree: P0 (quant, params v2), T1 (backend, entry state +
+  schemas), T2 (quant, lineup + captain).
+
 ## 2026-12-10 — Phase 3 — Started: plan + contract v0.1
 - `docs/tasks/phase-3.md` (O1, P0, R1, R2, T1–T10, gate) and `docs/contracts/gold-phase3.md` v0.1.
 - O1 (live `make ingest && make build`, ops-runner) dispatched; live silver stopped at GW13 (built 2026-12-03).
