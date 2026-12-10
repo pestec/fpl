@@ -17,6 +17,15 @@ Template:
 
 ---
 
+## 2026-12-10 — Phase 3 — Started: plan + contract v0.1
+- `docs/tasks/phase-3.md` (O1, P0, R1, R2, T1–T10, gate) and `docs/contracts/gold-phase3.md` v0.1.
+- O1 (live `make ingest && make build`, ops-runner) dispatched; live silver stopped at GW13 (built 2026-12-03).
+- **Blocker for code tasks:** the owner's uncommitted `.claude/settings.json` change points the
+  PostToolUse Edit/Write hook at `python .claude/hooks/run_tests_if_code.py`, and that file does not exist.
+  Every Edit/Write by any agent now gets a blocking hook error (the edit itself lands). Code agents are
+  held until the owner adds the script or reverts the hook (tech-lead does not edit `.claude/`).
+- Owner questions: Q-P3-1 (FT rule interpretation), Q-P3-2 (no chip stacking inside plans in v1).
+
 ## 2026-12-10 — Phase 2 — GATE ACCEPTED by the owner; Phase 3 starts
 - Owner decisions (relayed via fpl-strategist, recorded in `docs/decisions/open-questions.md`):
   - **Q-S2 yes → ADR 0001:** gate accepted with the Barnes/Rogers attack-rate misses documented. The
