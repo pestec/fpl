@@ -147,4 +147,12 @@ optimise:
 These are neutral starting values, not tuned results. Tuning them is backlog #5/#6 (challengers).
 
 ## 10. Changelog
+- **v0.2 (2026-12-10)**: T1 merged (QA PASS). §2: `target_gw` 1 raises; `bank` from the
+  `my_entry_gw` row at `target_gw − 1` (a missing row raises "run make ingest && make build"); late
+  joiners count from `entries.started_event`; in the second half `expires_after_gw` is null (= runs to
+  GW38); a chip played in the target GW is not counted as used. Schemas add: `plan_rank` 0 ⇔ `hold`,
+  hold has no `plan_moves`; `bench_order` set ⇔ role `bench`; captain ≠ vice, both in the XI;
+  `gain_xpts = chip_xpts − baseline_xpts` (1e-6), `available` false ⇔ `recommend = unavailable`,
+  `play` ⇒ gain > 0; `template.captain_pct ≤ owned_pct`; `price_watch.rank_rise/rank_fall` non-null ≥ 1.
+  The writer requires `model_versions` keys `entry_state`, `optimise`, `analysis`.
 - **v0.1 (2026-12-10)**: first draft (tech-lead).

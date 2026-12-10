@@ -17,6 +17,35 @@ Template:
 
 ---
 
+## 2026-12-10 — Phase 3 — P0 reviewed (QA PASS), held for the owner
+- Branch `worktree-agent-ac93a4573ec690ea9` (8b491d4). quant-researcher hit the 40-turn limit after
+  committing; tech-lead ran the evidence. Not merged (champion change: owner approval required).
+- `make repro`: identical to main (fixtures 2.08 % / 4.54 %, MAPE 4.01 %, XI 56.963; Barnes/Rogers
+  strict xfail unchanged); header "params v2 + repro profile {'bonus.scale': 0}".
+- `make holdout` GW6–12 on live silver (built 2026-12-10T16:05:25Z): champion scale 1 bias ≈ −0.434
+  (T6a v0 −0.435). v1 (scale 0) − champion: abs err −0.044 [−0.056, −0.032]; 60+ sq err +0.141
+  [0.020, 0.261]; top-20 −0.293 [−0.493, −0.079] (now excludes 0; T6a [−0.486, −0.000]).
+- QA: 660 passed, 1 skipped, 1 xfailed; ruff clean on src/tests. Caveat for the owner: scale 1 loses on
+  MAE (the median metric); changelog should cite the newer top-20 interval. `holdout.VARIANTS`:
+  `bonus1` → `v1` (scale 0): possible small conflict with R1.
+
+## 2026-12-10 — Phase 3 — T1 merged (entry state + phase-3 gold schemas)
+- Branch `worktree-agent-a7e337081c315270d` (49b8575) → main 5a117e7; worktree and branch removed.
+- Agent(s): backend-engineer; qa-reviewer PASS.
+- What: `analysis/entry_state.py` (FT derivation, override, chip halves), `rules.transfers.chips_keep_banked`,
+  `team.free_transfers_override`, gold schemas for all 9 phase-3 tables, `PER_TEAM_TABLES`.
+- Evidence: main after merge 734 passed, 1 skipped, 1 xfailed. QA hand-checked the 312597 FT trace
+  (recorded: GW14 ft 1, bank 39) and live silver target GW15: **ft 1, bank 23, sell value 987, only
+  freehit available (expires after GW19)**.
+- Contract folds (v0.2, tech-lead): target_gw 1 raises; bank from the row target_gw−1; late joiners
+  count from `started_event`; second-half `expires_after_gw` null (= runs to GW38); a chip played in
+  the target GW is not counted as used; schema extras (plan_rank 0 ⇔ hold, bench_order ⇔ bench,
+  captain ≠ vice, chip gain identity, play ⇒ gain > 0); `model_versions` keys `entry_state`,
+  `optimise`, `analysis` required by the writer (T6/T7).
+- Follow-ups: `LAST_GW = 38` literal in entry_state.py and runs.py; `price_watch.rank_*` non-nullable
+  (T7 must fill or relax); `make lint` red on main only from `.claude/hooks/run_tests_if_code.py`
+  (owner to fix).
+
 ## 2026-12-10 — Phase 3 — O1 done (live ingest + build) · hook fixed · P0, T1, T2 dispatched
 - O1 (ops-runner): `make ingest` exit 0, bronze `data/bronze/fpl/14/20261210T155742Z`, 901 files, 0
   errors, 451 s; `make build` exit 0, 7 s, silver built_at 2026-12-10T16:05:25Z. Rows: teams 20,
