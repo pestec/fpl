@@ -2,8 +2,9 @@
 frames, no gold I/O.
 
 `plan_transfers(squad, entry_state, xpts_by_gw, prices, gws, rules, params)` returns the `hold`
-plan (no moves, best lineup per GW, free transfers banking) and `p1`, the optimum of one integer
-program over the horizon GWs:
+plan (no moves, best lineup per GW, free transfers banking) and the top paths `p1`..`pK`
+(K = `optimise.top_paths`, default `DEFAULT_TOP_PATHS`) of one integer program over the horizon
+GWs:
 
 - **Variables** per horizon GW k and player i: `pick` (in the squad), `buy`, `sell`, `xi`,
   `cap` (binaries); per GW the integers `free_k`, `paid_k` and the FT count `ft_k`.
@@ -39,6 +40,27 @@ per-variable step (~6e-8) is below CBC's 1e-7 tolerance, so CBC may return eithe
 tied plans (still deterministically). While the step is resolved, owned players ranking first
 means a transfer with zero xpts gain is not made for the tie-break alone.
 
+**Top paths (contract §3 v0.3/v0.4, T3b):** the IP is built once. `p1` is its unconstrained
+optimum. After each solve a no-good cut on the first GW's transfer set is added and the same
+problem is re-solved: with `S_j` the GW+1 buy/sell binaries at 1 in plan `p_j` and `V` all GW+1
+buy/sell binaries, `Σ_{v in S_j} v - Σ_{v in V minus S_j} v <= |S_j| - 1` removes exactly that
+set (for an empty `S_j`, a rolled FT, it reads `Σ v >= 1`: every later plan moves in GW+1). So
+`p_k` differs from `p1..p_{k-1}` in its GW+1 in/out set; later GWs may share moves. `hold` is not
+in the cut set. Objectives are non-increasing in k (each solve adds a constraint) up to the
+tie-break perturbation. Plans are ranked by the solver's objective, descending (stable on the
+order found): with every solve optimal this is the order found; after a `time_limit` solve it
+keeps a weaker incumbent from outranking a better later plan. The GW+1 sets are pairwise
+distinct, so the re-ranked plans still each differ from every earlier one. The search stops
+early, with fewer plans, when the cut problem is infeasible or a solve stops on time without a
+feasible solution (`OptimiseError` after `p1`); `p1` itself still raises. `p1` gets
+`optimise.time_limit_s`; each later plan gets `optimise.top_paths_time_limit_s` (default:
+`optimise.time_limit_s`). A solve stopped by a wall clock limit is labelled `time_limit` and,
+being timed, may differ between machines.
+
+**Horizon totals (T3b, for the report):** every `plans` row of a plan repeats
+`horizon_net_xpts` (Σ `net_xpts` over the horizon, undiscounted) and `horizon_hits` (Σ
+`hit_cost`, points >= 0).
+
 Output rows carry no `run_id` / `team_id` / provenance; the decision-run step adds them.
 """
 
@@ -55,6 +77,7 @@ from fpl_intel.models.config import section
 from fpl_intel.optimise._constraints import (
     OPTIMAL,
     TIE_BREAK,
+    OptimiseError,
     SquadRules,
     add_captaincy,
     add_squad,
@@ -68,6 +91,7 @@ from fpl_intel.optimise.lineup import BENCH, LINEUP_COLS, XI, best_lineup
 HOLD = "hold"
 BEST = "p1"
 IN, OUT = "in", "out"
+DEFAULT_TOP_PATHS = 5  # used when params has no `optimise.top_paths` (contract §3: p1..p5)
 MAX_PERTURBATION = 1e-3  # contract §1 v0.3: total tie-break perturbation per plan, in points
 
 PLANS_COLS: dict[str, pl.DataType] = {
@@ -84,6 +108,8 @@ PLANS_COLS: dict[str, pl.DataType] = {
     "xi_xpts": pl.Float64,
     "net_xpts": pl.Float64,
     "objective": pl.Float64,
+    "horizon_net_xpts": pl.Float64,
+    "horizon_hits": pl.Int32,
     "solver_status": pl.Utf8,
     "solver_gap": pl.Float64,
 }
@@ -101,7 +127,7 @@ PLAN_LINEUP_COLS: dict[str, pl.DataType] = {"plan_id": pl.Utf8, **LINEUP_COLS}
 
 @dataclass(frozen=True)
 class TransferPlans:
-    """Frames for `gold.plans`, `gold.plan_moves`, `gold.lineup` (hold and p1, no provenance)."""
+    """Frames for `gold.plans`, `gold.plan_moves`, `gold.lineup` (hold, p1..pK; no provenance)."""
 
     plans: pl.DataFrame
     plan_moves: pl.DataFrame
@@ -126,6 +152,7 @@ class _Path:
     sells: list[list[int]]
     status: str
     gap: float | None
+    objective: float = 0.0  # the solver's objective (tie-break included); ranks p2..pK
 
 
 def tie_break_step(ids: Sequence[int], players: Mapping[int, _Player], sr: SquadRules) -> float:
@@ -186,7 +213,42 @@ def _tie_ranks(ids: Sequence[int], players: Mapping[int, _Player]) -> dict[int, 
     return ranks
 
 
-def _solve_best(
+@dataclass
+class _Model:
+    """The horizon IP and its per-GW variables (built once, re-solved with cuts)."""
+
+    prob: pulp.LpProblem
+    pick: list[dict[int, Any]]
+    buy: list[dict[int, Any]]
+    sell: list[dict[int, Any]]
+    time_limit_s: float  # p1
+    extra_time_limit_s: float  # p2..pK
+
+    def first_gw_moves(self) -> dict[tuple[str, int], Any]:
+        """The GW+1 transfer binaries keyed (direction, player_id), in a fixed order."""
+        out: dict[tuple[str, int], Any] = {(IN, i): v for i, v in self.buy[0].items()}
+        out |= {(OUT, i): v for i, v in self.sell[0].items()}
+        return out
+
+    def solve(self, time_limit_s: float) -> _Path:
+        res = solve(self.prob, time_limit_s)
+        return _Path(
+            squads=[chosen(p) for p in self.pick],
+            buys=[chosen(b) for b in self.buy],
+            sells=[chosen(s) for s in self.sell],
+            status=res.status,
+            gap=res.gap,
+            objective=res.objective,
+        )
+
+    def cut(self, path: _Path, name: str) -> None:
+        """No-good cut: the next solution's GW+1 in/out set differs from `path`'s."""
+        used = {(IN, i) for i in path.buys[0]} | {(OUT, i) for i in path.sells[0]}
+        terms = [v if key in used else -v for key, v in self.first_gw_moves().items()]
+        self.prob += pulp.lpSum(terms) <= len(used) - 1, name
+
+
+def _build(
     players: Mapping[int, _Player],
     xp: Mapping[tuple[int, int], float],
     gws: Sequence[int],
@@ -194,7 +256,7 @@ def _solve_best(
     ft0: int,
     rules: Mapping[str, Any],
     opt: Mapping[str, Any],
-) -> _Path:
+) -> _Model:
     sr = SquadRules.from_rules(rules)
     tr = rules["transfers"]
     cap_ft, hit = int(tr["max_banked_free"]), float(tr["hit_cost"])
@@ -252,14 +314,30 @@ def _solve_best(
         sell_by_gw.append(sell)
     obj.append(ft_value * ft)
     prob += pulp.lpSum(obj)
-    res = solve(prob, float(opt["time_limit_s"]))
-    return _Path(
-        squads=[chosen(p) for p in pick_by_gw],
-        buys=[chosen(b) for b in buy_by_gw],
-        sells=[chosen(s) for s in sell_by_gw],
-        status=res.status,
-        gap=res.gap,
-    )
+    limit = float(opt["time_limit_s"])
+    extra = float(opt.get("top_paths_time_limit_s", limit))
+    return _Model(prob, pick_by_gw, buy_by_gw, sell_by_gw, limit, extra)
+
+
+def top_paths(opt: Mapping[str, Any]) -> int:
+    """`optimise.top_paths` (`DEFAULT_TOP_PATHS` when the key is absent), at least 1."""
+    n = int(opt.get("top_paths", DEFAULT_TOP_PATHS))
+    if n < 1:
+        raise ValueError(f"optimise.top_paths {n} < 1")
+    return n
+
+
+def _solve_paths(model: _Model, n_paths: int) -> list[_Path]:
+    """p1 (raises `OptimiseError` if infeasible), then up to `n_paths - 1` cut re-solves; stops
+    at the first cut problem without a feasible solution. Returned in rank order (module doc)."""
+    paths = [model.solve(model.time_limit_s)]
+    while len(paths) < n_paths:
+        model.cut(paths[-1], f"cut_p{len(paths)}")
+        try:
+            paths.append(model.solve(model.extra_time_limit_s))
+        except OptimiseError:
+            break
+    return paths[:1] + sorted(paths[1:], key=lambda p: -p.objective)
 
 
 def _hold_path(owned: Sequence[int], n_gw: int) -> _Path:
@@ -340,8 +418,12 @@ def _frames(
         if bank < 0:
             raise RuntimeError(f"{plan_id} GW{gw}: bank {bank} < 0")
     objective += float(opt["ft_value"]) * ft
+    horizon_net = sum(row["net_xpts"] for row in plans)
+    horizon_hits = sum(row["hit_cost"] for row in plans)
     for row in plans:
         row["objective"] = objective
+        row["horizon_net_xpts"] = horizon_net
+        row["horizon_hits"] = horizon_hits
     return plans, moves, lineups
 
 
@@ -366,13 +448,16 @@ def plan_transfers(
     rules: Mapping[str, Any],
     params: Mapping[str, Any] | None,
 ) -> TransferPlans:
-    """`hold` and `p1` for the horizon `gws` (contract §3).
+    """`hold` and the top paths `p1`..`pK` for the horizon `gws` (contract §3, module doc).
 
     `squad`: `entry_squad` rows (`player_id`, `position`, `club_id`, `sell_price`). `entry_state`:
     one row with `bank` and `free_transfers`. `xpts_by_gw`: `player_id`, `gw`, `xpts` projection
     rows (a double GW has two rows, a blank none). `prices`: the buyable players (`player_id`,
     `position`, `club_id`, `now_cost`); the IP considers all of them. Raises `OptimiseError` if
     the IP is infeasible and `ValueError` on bad inputs.
+
+    `plan_rank` is 0 for hold and k for `p{k}`; K = `optimise.top_paths` (default 5), or fewer
+    when the cut problem runs out of alternatives.
 
     `solver_status` is `optimal` or `time_limit`. `solver_gap` is 0.0 when optimal and None on
     `time_limit`: PuLP's CBC command interface returns the incumbent but not CBC's best bound,
@@ -393,12 +478,13 @@ def plan_transfers(
     players = _players(squad, prices, sr)
     xp = horizon_xpts(xpts_by_gw, gws)
     owned = [i for i, p in players.items() if p.owned]
+    n_paths = top_paths(opt)
 
+    model = _build(players, xp, gws, bank, ft0, rules, opt)
+    ranked = [(HOLD, 0, _hold_path(owned, len(gws)))]
+    ranked += [(f"p{k}", k, path) for k, path in enumerate(_solve_paths(model, n_paths), start=1)]
     plans, moves, lineups = [], [], []
-    for plan_id, rank, path in (
-        (HOLD, 0, _hold_path(owned, len(gws))),
-        (BEST, 1, _solve_best(players, xp, gws, bank, ft0, rules, opt)),
-    ):
+    for plan_id, rank, path in ranked:
         p, m, lu = _frames(plan_id, rank, path, players, xpts_by_gw, gws, bank, ft0, rules, params)
         plans += p
         moves += m
