@@ -17,6 +17,21 @@ Template:
 
 ---
 
+## 2026-12-10 — Phase 3 — T8a merged (report renderer)
+- Branch `worktree-agent-a186e004c339d1387` (1bde289) → main 6d37572; worktree and branch removed.
+- Agent(s): frontend-engineer; qa-reviewer PASS.
+- What: `report/weekly_report.py` (`ReportInputs`, `render_report`, `load_report_inputs`, `write_report` →
+  `data/reports/{season}/gw{NN}/t{team}/{run_id}.md` + `latest.md`, atomic); synthetic decision run
+  validated against the T1 schemas + golden file `tests/fixtures/report/weekly_t312597.md`;
+  `.claude/commands/fpl-week.md` takes `TEAM=<id>` and runs ingest → build → sim → report.
+- Evidence: main after merge **808 passed, 1 skipped, 1 xfailed; lint green**.
+- Follow-ups → T8b: one line explaining the two captain bases (Net xPts = IP captain; sim columns
+  and captain table = risk_appetite); an unknown risk_appetite must raise; `/fpl-week` step 4 → "phase 4:
+  skip if gold.predictions is not implemented"; drop the unused `names`/`fixtures`; pin the golden
+  to `eol=lf`; an integration test on a real decision run. Contract v0.4 (with T3b): horizon-total
+  columns on `plans`, headline `sim_squad` window, target-GW-only lineup in §8, squad-section silver
+  columns, `template.moves_*` are non-negative counts.
+
 ## 2026-12-10 — Phase 3 — T2 merged (lineup + captain)
 - Branch `worktree-agent-abf0150439785ed09`: quant-researcher hit the 40-turn limit with the work
   uncommitted; tech-lead committed it unchanged as WIP 1a48c9d (42 optimiser tests green, full suite 699,
