@@ -9,6 +9,7 @@ dependencies = [
     "numpy>=2.5.5",
     "pandera[polars]>=0.36.0",
     "polars>=1.10",
+    "pulp>=3.0,<4",
     "pydantic>=2.9",
     "pyyaml>=6.0",
     "streamlit>=1.68.0",
@@ -41,7 +42,7 @@ addopts = "--strict-markers"
 line-length = 100
 target-version = "py312"
 src = ["src", "tests"]
-extend-exclude = ["notebooks"]
+extend-exclude = ["notebooks", ".claude"]  # .claude: owner-authored hooks, not project code
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "NPY"]
