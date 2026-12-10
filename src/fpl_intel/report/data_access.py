@@ -49,7 +49,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
     "gameweeks": {
         "gw": I32, "name": UTF, "deadline_time": TS, "finished": BOOL, "data_checked": BOOL,
         "is_previous": BOOL, "is_current": BOOL, "is_next": BOOL, "n_fixtures": I32,
-        "bronze_run_ts": UTF,
+        "total_players": I32, "bronze_run_ts": UTF,
     },
     "players": {
         "player_id": I32, "code": I32, "web_name": UTF, "first_name": UTF, "second_name": UTF,
@@ -170,7 +170,11 @@ def _gameweeks_fx() -> pl.DataFrame:
         if f["event"] is not None:
             counts[f["event"]] = counts.get(f["event"], 0) + 1
     evs = _bootstrap()["events"]
-    recs = [{**e, "gw": e["id"], "n_fixtures": counts.get(e["id"], 0)} for e in evs]
+    total = _bootstrap()["total_players"]
+    recs = [
+        {**e, "gw": e["id"], "n_fixtures": counts.get(e["id"], 0), "total_players": total}
+        for e in evs
+    ]
     return _frame("gameweeks", recs).sort("gw")
 
 

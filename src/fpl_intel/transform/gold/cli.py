@@ -29,7 +29,10 @@ log = logging.getLogger("fpl_intel.gold")
 
 NOT_IMPLEMENTED = "not implemented yet - phase 2 (T2/T4)"
 COMMANDS = ("project", "sim")
-STEPS_NEEDED = {"project": ("project",), "sim": ("project", "sim_players", "sim_squad")}
+STEPS_NEEDED = {
+    "project": ("project",),
+    "sim": ("project", "sim_players", "analysis", "sim_squad"),
+}
 
 
 def next_gw() -> int:
@@ -55,7 +58,7 @@ def run_step(command: str, gw: int | None, team: str | None) -> int:
     target_gw = gw if gw is not None else next_gw()
 
     versions: dict[str, str] = {}
-    for name in ("project", "sim_players"):
+    for name in ("project", "sim_players", "analysis"):
         if name in steps:
             versions.update(steps[name].model_versions)
     run = start_run(
@@ -69,6 +72,7 @@ def run_step(command: str, gw: int | None, team: str | None) -> int:
         steps["project"].fn(run)
         if command == "sim":
             steps["sim_players"].fn(run)
+            steps["analysis"].fn(run)
     print(f"gold run {run.run_id}: {run.status}")
     if command == "project":
         return 0

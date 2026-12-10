@@ -14,11 +14,12 @@ from fpl_intel.transform.schemas import I32, UTF8, SilverValidationError, col, f
 
 from .conftest import load_bootstrap, write_run
 
-# Pinned from main at T3b. Update only when a contract change intentionally changes silver output,
+# Pinned from main at T3b (gameweeks re-pinned in T7-fix: new total_players column).
+# Update only when a contract change intentionally changes silver output,
 # and say so in the commit message.
 CORE_FINGERPRINTS = {
     "teams": (20, "05e73b19108024d1befcafa4aa3847009564c57319a6f4814fb046dcb1021f44"),
-    "gameweeks": (38, "6a874b9ed63eaaa9b725e0db33be282ff054d1499af2846b1ca7bd7ce55c46e2"),
+    "gameweeks": (38, "a533a1555e5072eea2f18f01ad40243cb553463246aab0ed17f38e1a0d775f8e"),
     "players": (50, "d4e124bb075fa44fa168b76043ebc7929c2c97dc4e01431ddf2d5b4ba6c4fb89"),
     "fixtures": (380, "6a9a5b800b1560dfb8d20830ace53e52159fc885a61fbe6c7f26d456188c389a"),
     "prices_daily": (50, "648e79c764e0f0a6624bc4ab91184e707a2d9a5af96fc4367b3f169f85ccb0b5"),

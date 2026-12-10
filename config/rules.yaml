@@ -27,7 +27,7 @@ prices:
 
 cards:
   yellow_ban_threshold: 5
-  yellow_ban_before_club_game: 19   # 5 yellows before a club's 19th game -> 1-match ban
+  yellow_ban_before_club_game: 19   # yellows up to and including the club's 19th league game; 5 of them -> 1-match ban
   yellow_ban_matches: 1
 
 chips:
