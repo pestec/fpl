@@ -1,7 +1,8 @@
-"""Multi-week transfer IP (`optimise/transfers.py`, contract gold-phase3 §1, §3 v0.3).
+"""Multi-week transfer IP (`optimise/transfers.py`, contract gold-phase3 §1, §3 v0.3/v0.4).
 
-Offline, small synthetic markets with hand-checkable answers; one slow test times a
-~700-player, 6-GW plan on the whole market.
+Offline, small synthetic markets with hand-checkable answers; one slow test times the top-5
+paths of a ~700-player, 6-GW plan on the whole market. `check_invariants` runs on every result
+and checks every §3 invariant for every plan (hold, p1..pK) plus the T3b cut rules.
 Owned squad: ids 1-2 GKP, 3-7 DEF, 8-12 MID, 13-15 FWD; candidates have ids >= 101.
 """
 
@@ -17,12 +18,14 @@ import pytest
 from fpl_intel.models.config import load_params, load_rules
 from fpl_intel.optimise._constraints import TIE_BREAK, OptimiseError, SquadRules
 from fpl_intel.optimise.transfers import (
+    DEFAULT_TOP_PATHS,
     MAX_PERTURBATION,
     TransferPlans,
     _players,
     _tie_ranks,
     plan_transfers,
     tie_break_step,
+    top_paths,
 )
 from fpl_intel.transform.gold.schemas import LINEUP, PLAN_MOVES, PLANS
 
@@ -35,6 +38,8 @@ POS15 = ["GKP"] * 2 + ["DEF"] * 5 + ["MID"] * 5 + ["FWD"] * 3
 # Owned xpts per GW: bench = 2, 7, 12, 15 (1.0); XI 4-4-2 with captain 13 (6.0).
 BASE_XP = {1: 4, 2: 1, 3: 4, 4: 4, 5: 4, 6: 4, 7: 1, 8: 4, 9: 4, 10: 4, 11: 4, 12: 1}
 BASE_XP |= {13: 6, 14: 4, 15: 1}
+# T3b columns on `plans`, pending in the gold schema (proposed contract change, see the report)
+HORIZON_COLS = {"horizon_net_xpts", "horizon_hits"}
 
 
 def params(**opt) -> dict:
@@ -104,9 +109,27 @@ def plan_rows(res: TransferPlans, plan_id: str) -> pl.DataFrame:
     return res.plans.filter(pl.col("plan_id") == plan_id).sort("gw")
 
 
+def path_ids(res: TransferPlans) -> list[str]:
+    """p1..pK in rank order (hold excluded)."""
+    ranked = res.plans.filter(pl.col("plan_id") != "hold").unique("plan_id").sort("plan_rank")
+    return ranked["plan_id"].to_list()
+
+
+def first_gw_set(res: TransferPlans, plan_id: str) -> frozenset[tuple[str, int]]:
+    """The plan's GW+1 (first horizon GW) transfer set as (direction, player_id)."""
+    g0 = int(res.plans["gw"].min())
+    m = res.plan_moves.filter((pl.col("plan_id") == plan_id) & (pl.col("gw") == g0))
+    return frozenset(m.select("direction", "player_id").rows())
+
+
+def objectives(res: TransferPlans) -> list[float]:
+    return [plan_rows(res, p)["objective"][0] for p in path_ids(res)]
+
+
 def check_invariants(res, squad, prices, es, gws, opt_params) -> None:
     """Every contract §3 invariant for every plan and GW."""
-    cols = {c.name for c in PLANS.cols}
+    cols = {c.name for c in PLANS.cols} | HORIZON_COLS
+    assert set(res.plans.columns) >= HORIZON_COLS
     assert set(res.plans.columns) <= cols and set(res.plan_moves.columns) <= {
         c.name for c in PLAN_MOVES.cols
     }
@@ -161,8 +184,23 @@ def check_invariants(res, squad, prices, es, gws, opt_params) -> None:
             want = xi["xpts"].sum() + (SR.captain_multiplier - 1) * capt
             assert r["xi_xpts"] == pytest.approx(want)
             assert r["net_xpts"] == pytest.approx(r["xi_xpts"] - r["hit_cost"])
+        assert rows["horizon_net_xpts"].to_list() == pytest.approx(
+            [rows["net_xpts"].sum()] * rows.height
+        )
+        assert rows["horizon_hits"].to_list() == [rows["hit_cost"].sum()] * rows.height
+        assert rows["plan_rank"].n_unique() == 1
     hold_obj = plan_rows(res, "hold")["objective"][0]
     assert plan_rows(res, "p1")["objective"][0] >= hold_obj - MAX_PERTURBATION
+    # T3b cuts: ranks 1..K, p_k's GW+1 set differs from every earlier plan's, objectives
+    # non-increasing (up to the tie-break perturbation), at most top_paths plans
+    ids = path_ids(res)
+    assert ids == [f"p{k}" for k in range(1, len(ids) + 1)]
+    assert 1 <= len(ids) <= top_paths(opt_params["optimise"])
+    for k, pid in enumerate(ids):
+        assert plan_rows(res, pid)["plan_rank"][0] == k + 1
+        assert all(first_gw_set(res, pid) != first_gw_set(res, q) for q in ids[:k])
+    objs = objectives(res)
+    assert all(a >= b - MAX_PERTURBATION for a, b in zip(objs, objs[1:], strict=False))
 
 
 def run(cands=(), xp_rows=None, gws=(1,), bank=0, ft=1, clubs=None, sell=None, owned_cost=None,
@@ -220,7 +258,7 @@ def test_budget_binds_only_because_sell_price_is_below_now_cost():
     res = run(bank=3, **kw)  # 55 + 3 = 58: exactly affordable
     assert p1_moves(res) == ([101], [12])
     assert plan_rows(res, "p1")["bank_after"].to_list() == [0]
-    out = res.plan_moves.filter(pl.col("direction") == "out")
+    out = res.plan_moves.filter((pl.col("plan_id") == "p1") & (pl.col("direction") == "out"))
     assert out["price"].to_list() == [55]
 
 
@@ -230,7 +268,8 @@ def test_player_bought_in_plan_sells_at_price_paid():
     rows = base_rows([1, 2]) + [(101, 1, 12.0), (101, 2, 0.0), (102, 2, 12.0)]
     res = run(cands=cands, xp_rows=rows, gws=(1, 2), bank=20)
     assert p1_moves(res, 1) == ([101], [12]) and p1_moves(res, 2) == ([102], [101])
-    out2 = res.plan_moves.filter((pl.col("gw") == 2) & (pl.col("direction") == "out"))
+    p1m = res.plan_moves.filter(pl.col("plan_id") == "p1")
+    out2 = p1m.filter((pl.col("gw") == 2) & (pl.col("direction") == "out"))
     assert out2["price"].to_list() == [70]
     assert plan_rows(res, "p1")["bank_after"].to_list() == [0, 0]
 
@@ -323,7 +362,8 @@ def test_blank_gw_for_a_candidate_delays_the_move():
     res = run(cands=[(101, "MID", 30, 50)], xp_rows=rows, gws=(1, 2, 3))
     ins, _ = p1_moves(res)
     assert ins == [101]
-    assert res.plan_moves.filter(pl.col("direction") == "in")["gw"].to_list() in ([1], [2])
+    p1m = res.plan_moves.filter(pl.col("plan_id") == "p1")
+    assert p1m.filter(pl.col("direction") == "in")["gw"].to_list() in ([1], [2])
 
 
 # ---------------------------------------------------------------- determinism and inputs
@@ -340,6 +380,7 @@ def test_deterministic_and_input_order_free():
     c = plan_transfers(
         shuffle(squad), entry(), shuffle(xp_df(rows)), shuffle(prices), [2, 1], RULES, params()
     )
+    assert path_ids(a) == ["p1", "p2", "p3", "p4", "p5"]
     for other in (b, c):
         assert a.plans.equals(other.plans)
         assert a.plan_moves.equals(other.plan_moves)
@@ -441,8 +482,109 @@ def test_full_market_700_players_six_gws():
     t0 = time.perf_counter()
     res = run(cands=cands, xp_rows=rows, gws=gws, bank=10, ft=1, sell=sell)
     elapsed = time.perf_counter() - t0
-    p1 = plan_rows(res, "p1")
-    print(f"700 players, 6 GWs: {elapsed:.1f} s, {p1['solver_status'][0]}, {p1['n_transfers']}")
-    assert elapsed < 2 * float(PARAMS["optimise"]["time_limit_s"])
-    assert set(p1["solver_status"]) == {"optimal"}
-    assert p1["solver_gap"].to_list() == [0.0] * len(gws)
+    ids = path_ids(res)
+    objs = objectives(res)
+    print(f"700 players, 6 GWs, top {len(ids)}: {elapsed:.1f} s, objectives {objs}")
+    assert ids == [f"p{k}" for k in range(1, DEFAULT_TOP_PATHS + 1)]
+    # one time limit per solve is the hard bound; the T3b target is < 60 s in total
+    assert elapsed < len(ids) * float(PARAMS["optimise"]["time_limit_s"])
+    paths = res.plans.filter(pl.col("plan_id") != "hold")
+    assert set(paths["solver_status"]) == {"optimal"}
+    assert paths["solver_gap"].to_list() == [0.0] * paths.height
+
+
+# ---------------------------------------------------------------- top paths (T3b)
+
+
+def test_hand_solved_second_best_path():
+    """1 GW, one transfer (FT 1, max 1), bench_weight 0.5. Owned bench 2, 7, 12, 15 score 0.
+    A: MID 101 (9.0) for bench MID 12: XI 4 + 9 + 6 + eight 4.0 + captain 9 = 60, the ninth
+       4.0 benched (+0.5 x 4) -> 62.
+    B: FWD 102 (8.5) for bench FWD 15: XI 4 + 8.5 + 6 + 32 + captain 8.5 = 59, +2 -> 61.
+    A': 101 for a 4.0 MID starter (8-11): XI 60, bench all zero -> 60 (four tied sets).
+    B': 102 for FWD 14: 59. Hold: 52. So p1 = A, p2 = B, p3..p5 = three of the four A'."""
+    over = {(i, 1): 0.0 for i in (2, 7, 12, 15)}
+    rows = base_rows([1], over) + [(101, 1, 9.0), (102, 1, 8.5)]
+    cands = [(101, "MID", 30, 50), (102, "FWD", 31, 50)]
+    res = run(cands=cands, xp_rows=rows, max_transfers_per_gw=1, bench_weight=0.5)
+    assert path_ids(res) == ["p1", "p2", "p3", "p4", "p5"]
+    assert first_gw_set(res, "p1") == {("in", 101), ("out", 12)}
+    assert first_gw_set(res, "p2") == {("in", 102), ("out", 15)}
+    for pid in ("p3", "p4", "p5"):
+        s = first_gw_set(res, pid)
+        assert (
+            ("in", 101) in s
+            and len(s) == 2
+            and next(i for d, i in s if d == "out") in {8, 9, 10, 11}
+        )
+    assert objectives(res) == pytest.approx([62.0, 61.0, 60.0, 60.0, 60.0], abs=MAX_PERTURBATION)
+    assert [plan_rows(res, p)["xi_xpts"][0] for p in path_ids(res)] == pytest.approx(
+        [60.0, 59.0, 60.0, 60.0, 60.0]
+    )
+    assert plan_rows(res, "hold")["objective"][0] == pytest.approx(52.0)
+
+
+def test_roll_p1_forces_every_later_plan_to_move_in_gw1():
+    # a 0.5-point upgrade is worth less than a banked FT (ft_value 1.0): p1 rolls (54);
+    # 101 in for any of the five MIDs: 52.5 + 1.0 (FT after) = 53.5
+    rows = base_rows([1]) + [(101, 1, 4.5)]
+    res = run(cands=[(101, "MID", 30, 50)], xp_rows=rows, ft_value=1.0)
+    ids = path_ids(res)
+    assert ids == ["p1", "p2", "p3", "p4", "p5"]
+    assert first_gw_set(res, "p1") == frozenset()
+    assert plan_rows(res, "p1")["n_transfers"].to_list() == [0]
+    for pid in ids[1:]:
+        assert ("in", 101) in first_gw_set(res, pid)
+        assert plan_rows(res, pid)["n_transfers"].to_list() == [1]
+    assert objectives(res) == pytest.approx([54.0] + [53.5] * 4, abs=MAX_PERTURBATION)
+
+
+def test_fewer_than_top_paths_when_alternatives_run_out():
+    # MIDs 8, 9, 10 and candidate 101 share club 20, one transfer per GW: the only GW1 sets are
+    # 101 for 8, 9 or 10 (12 or 11 would make four from club 20) and the roll -> 4 plans
+    clubs = {8: 20, 9: 20, 10: 20}
+    rows = base_rows([1]) + [(101, 1, 9.0)]
+    res = run(cands=[(101, "MID", 20, 50)], xp_rows=rows, clubs=clubs, max_transfers_per_gw=1)
+    ids = path_ids(res)
+    assert ids == ["p1", "p2", "p3", "p4"]
+    outs = {next(i for d, i in first_gw_set(res, p) if d == "out") for p in ids[:3]}
+    assert outs == {8, 9, 10}
+    assert first_gw_set(res, "p4") == frozenset()
+    assert objectives(res) == pytest.approx([60.0, 60.0, 60.0, 52.0], abs=MAX_PERTURBATION)
+    assert res.lineup["plan_id"].unique().sort().to_list() == ["hold", *ids]
+
+
+def test_no_market_gives_p1_only():
+    res = run(gws=(1, 2))  # nobody to buy: every cut problem is infeasible
+    assert path_ids(res) == ["p1"]
+
+
+def test_top_paths_param_and_default():
+    rows = base_rows([1]) + [(101, 1, 9.0), (102, 1, 8.5)]
+    cands = [(101, "MID", 30, 50), (102, "FWD", 31, 50)]
+    assert path_ids(run(cands=cands, xp_rows=rows, top_paths=2)) == ["p1", "p2"]
+    p = params()
+    p["optimise"].pop("top_paths", None)
+    assert top_paths(p["optimise"]) == DEFAULT_TOP_PATHS == 5
+    assert top_paths({"top_paths": 3}) == 3
+    with pytest.raises(ValueError, match="top_paths"):
+        top_paths({"top_paths": 0})
+
+
+def test_later_gw_moves_may_be_shared_between_plans():
+    # GW2 has one obvious move (FWD 102 for 15, +4 net); GW1 offers MID 101 for several MIDs.
+    # Plans differ in GW1 but all share the GW2 move.
+    rows = base_rows([1, 2]) + [(101, 1, 9.0), (101, 2, 9.0), (102, 1, 0.0), (102, 2, 12.0)]
+    cands = [(101, "MID", 30, 50), (102, "FWD", 31, 50)]
+    res = run(cands=cands, xp_rows=rows, gws=(1, 2), max_transfers_per_gw=1)
+    ids = path_ids(res)
+    assert len(ids) == 5
+    gw2 = [
+        frozenset(
+            res.plan_moves.filter((pl.col("plan_id") == p) & (pl.col("gw") == 2))
+            .select("direction", "player_id")
+            .rows()
+        )
+        for p in ids
+    ]
+    assert sum(s == {("in", 102), ("out", 15)} for s in gw2) >= 2
