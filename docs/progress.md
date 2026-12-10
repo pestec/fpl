@@ -17,6 +17,15 @@ Template:
 
 ---
 
+## 2026-12-10 — Tooling — BL-fix merged (main green again)
+- Branches `worktree-agent-a954bec6d7a322790` (4a28904) + `…a38c5c4f7d765c92b` (255f6c5) → main baae66c;
+  worktrees and branches removed. backend-engineer ×2; qa-reviewer BLOCK (warnings check loosened) → the
+  exact fix QA prescribed and validated (strict `warnings == []`, 41 passed on main's docs), plus QA's
+  optional numerator check; tech-lead read the 2-file diff and merged.
+- Real-docs smoke tests are structural now (phase count derived from `## Phase N` headings; numerator =
+  phases DONE). Phase 6 in `docs/phases.md` rewritten as bullets (7f1412e).
+- **main after merge: 930 passed, 1 skipped, 1 xfailed; lint green.** Next: T3b and T4 in parallel.
+
 ## 2026-12-10 — Phase 3 — T3a merged (transfer IP, hold + p1) · main red from a docs change
 - Branches T3a `worktree-agent-a4cf107f7cea5a980` (c1dd8fd, 839a188, 3cefbd6) + T3a-fix
   `…a56e42fc5362ac77b` (3c84b98, f2bc1f8) + T3a-fix2 `…a42e67c35d3d5810d` (fc4c1b8, ccb7741) → main 03432e7.
