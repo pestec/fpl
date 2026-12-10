@@ -5,7 +5,13 @@ Drafted from `docs/PLAN.md`. The original roadmap diagram did not export, so thi
 **Rule:** don't start a phase until the previous phase's gate passes and the owner (you) has
 merged it. tech-lead stops at each gate and writes the evidence to `docs/progress.md`.
 
-Week counts are estimates for part-time work. Phases 1–4 should land before the GW19 chip deadline.
+Week counts are estimates for part-time work.
+
+**Re-sequenced 2026-12-10** (owner answers, `docs/strategy/2026-12-10-owner-answers-for-tech-lead.md`,
+ADRs 0003–0005). Build and run everything **locally first**; move to **Azure** (UK South, £30/month,
+domain TBD) only when phases 3–5 pass. **Exception to the one-phase rule, set by the owner:** phases 4
+(local platform, front end) and 5 (accuracy bar, research) run **in parallel** with phase 3. Their
+gates still close in order 3 → 4 → 5 → 6. Order of work and dates: `docs/tasks/roadmap.md`.
 
 ---
 
@@ -51,73 +57,104 @@ Week counts are estimates for part-time work. Phases 1–4 should land before th
 ## Phase 3 — Decision engine (in progress)
 **Scope**
 - `optimise/lineup.py` (best XI + bench order, captain safe/balanced/bold), `optimise/transfers.py`
-  (multi-week IP, GW+1..GW+6, FT banking to 5, hits, sell prices, 3/club, top 5 paths),
-  `optimise/chips.py` (FH gain per GW, WC, BB, TC, chip expiry), plan simulation vs hold.
+  (multi-week IP, FT banking to 5, hits, sell prices, 3/club, top 5 paths), `optimise/chips.py`
+  (FH, WC, BB, TC; **both chip sets**: first set expires after GW19, the second set from GW20), plan
+  simulation vs hold.
+- **Plan horizons 3, 6 and 9 GWs** (ADR 0003): one projection `run_id` and one sim seed for all three;
+  the headline verdict from the 6-GW plan; per-plan hold rule (a −4 needs ≥ +6 xPts over the plan and
+  beats hold in ≥ 65 % of sims); the 9-GW plan labelled "long range: least certain".
 - `analysis/`: top-100 effective ownership, price watch, card-ban risk.
 - `optimise/whatif.py`: evaluate user-chosen transfers and captain against hold (one code path for
-  the CLI, `/fpl-what-if` and the future API).
-- **`recommend(team_id, gw, mode)`**: one library entry point that loads a team's public state and
-  returns the verdict (hold or transfer, gain, beats-hold %), XI, captain, alternatives and chips. It
-  has a **fast mode** (XI, captain, 1-GW moves) and a **full mode** (6-GW plan + sims).
+  the CLI, `/fpl-what-if`, the API and saved-plan re-scoring).
+- **`recommend(team_id, gw, mode)`**: one library entry point returning, for each of the 3/6/9-GW
+  plans, the verdict (hold or transfer, gain, beats-hold %, P10/P90), XI, captain, alternatives and
+  chips. **Fast mode** (XI, captain, 1-GW moves) and **full mode** (plans + sims).
 - Markdown report (`make report`) and Streamlit (`make app`) as developer/QA tools; `/fpl-week TEAM=<id>`.
+- Reports list the Barnes/Rogers attack-rate under-projection as a known limitation until RB-001 closes.
 
 **Owners:** quant-researcher (optimisers), backend-engineer (analysis, wiring), frontend-engineer
 (report + app), qa-reviewer.
 
 **Gate**
 - `/fpl-week` produces a full report from a clean `make build`, for 312597 and a second team.
-- Constraint tests pass (budget with sell prices, 3/club, formations, FT banking).
-- On past GWs, the IP lineup/transfer plan scores ≥ the old greedy/beam search on expected points.
+- Constraint tests pass (budget with sell prices, 3/club, formations, FT banking, both chip sets).
+- On past GWs, the IP lineup/transfer plan scores ≥ the old greedy/beam search on expected points; the
+  actual points of the top projected captain are reported.
+- `recommend()` returns 3/6/9-GW plans sharing one `run_id` and seed; hold-rule tests pass.
 - **Latency measured** on the laptop for 20 real team ids: fast mode p95 ≤ 3 s, full mode p95 ≤ 30 s
-  (or a documented plan to reach it).
+  (9-GW full mode as an async job if over).
 
-## Phase 4 — Public web MVP
+## Phase 4 — Local platform: API, web front end, accounts (starts now, runs locally)
 **Scope**
-- Prediction logging from day one: every shared projection run writes `gold.predictions` before the
-  deadline; `learn/grade.py` minimal grading (error, calibration, decision quality) → public track record.
-- Scheduler: shared ingest (daily + pre-deadline), shared projection/sim refresh; on-demand per-team
-  fetch with cache and a global FPL throttle.
-- `src/fpl_intel/api/` (FastAPI): team lookup, verdict (fast), plan job (async, cached), what-if,
-  track record; read-only on shared data; rate limits per client.
-- `web/` (Next.js + Tailwind, designs in `docs/design/`): team-id entry, verdict page, transfers and
-  alternatives, XI and captain, chips, sandbox, plan ahead, trust page; mobile-first; "not affiliated" notice,
-  privacy notice.
-- Hosting, TLS, secrets, monitoring, backups (`docs/PRODUCT.md` §9 decides where).
+- **Prediction logging from GW15:** a projection run before every deadline, kept as the track record;
+  `gold.predictions` and `learn/grade.py` minimal grading (error, bias, calibration, decision quality).
+- Scheduler as a separate process: shared ingest (daily + pre-deadline), shared projection/sim refresh;
+  on-demand per-team fetch, cached per team per GW, behind the global FPL throttle (about 2 req/s).
+- `src/fpl_intel/api/` (FastAPI): team import by id, verdict (fast), plan job (async, cached), what-if,
+  saved plans, track record; read-only on shared data; rate limits per client.
+- `web/` (Next.js + Tailwind, designs in `docs/design/`): team-id entry, verdict, 3/6/9-GW plans and
+  alternatives, XI and captain, chips, sandbox, saved plans, trust page; mobile-first; "beta" and
+  "not affiliated" labels, privacy notice. Built against recorded API fixtures until `recommend()` lands.
+- **Optional accounts** (ADR 0004): our own login (email or social), never FPL credentials; saved plans
+  stored with moves, horizon, `run_id`, `params_version` and gain at save; re-scored on view with
+  `whatif` (valid / weaker / invalid); never edited; account and data deletion.
+- **Cloud-ready:** settings and secrets from environment variables, no Windows-only paths in API/web,
+  database and storage behind one access layer.
 
-**Owners:** backend-engineer (API, scheduler, hosting), frontend-engineer (web), quant-researcher
-(grading), ops-runner (deploy/runs), data-scout (terms), qa-reviewer.
+**Owners:** backend-engineer (API, scheduler, accounts), frontend-engineer (web), quant-researcher
+(grading), ops-runner (pre-deadline runs), qa-reviewer.
 
 **Gate**
-- Terms review done (data-scout facts + owner/lawyer decision) before anything is public.
-- Private beta: 20+ real team ids end to end; latency targets met; FPL request rate never above the throttle;
-  load test at the target concurrency.
-- Track record page shows at least the GWs graded since logging started, reproducible (same scorecard twice).
-- Privacy: retention and deletion implemented; no FPL credentials ever requested.
+- Runs locally end to end for 20+ real team ids: import, verdict, 3/6/9-GW plans, XI and captain,
+  chips, sandbox, accounts with saved plans, trust page.
+- Latency targets met; FPL request rate never above the throttle (measured).
+- Track record shows every GW logged since GW15, reproducible (same scorecard twice).
+- Privacy: notice, minimal data, retention limit, deletion implemented; no FPL credentials ever requested.
 
-## Phase 5 — Learning loop and better models
+## Phase 5 — Launch accuracy bar and the research loop (runs in parallel)
 **Scope**
-- `learn/tune.py` (Optuna, rolling 6–8 GW window, capped moves per week) and `learn/backtest.py`
-  (champion vs challenger, paired bootstrap); `make backtest`, `/fpl-experiment`; auto-rollback rule.
-- Research backlog challengers (`docs/research/backlog.md`): bonus shrinkage/BPS, attack-rate shrinkage,
-  minutes model, odds blend, horizon/decay/hit threshold, captain EV vs EO.
-- `models/ml_points.py` (LightGBM points + minutes), `models/ensemble.py`; optional external
-  sources via data-scout once they add signal.
-- `decisions` table (what users were told, aggregated outcomes), news extraction wired into availability.
+- `make scoreboard` (RB-004): champion vs baselines B1 form, B2 points-per-game × minutes, B3 FPL
+  `ep_next` (from GW15), on every finished GW, walk-forward with the leakage guard; reused by the
+  trust page.
+- Feature parity: expected points per player for each of the next 9 GWs with components, P10/P90 and
+  haul/blank %.
+- Challengers from `docs/research/backlog.md` (RB-001 attack rate, RB-002 step 2 BPS bonus, RB-003
+  horizon/decay/hit rule, minutes, odds), each through champion/challenger and an owner-approved PR.
 
-**Owners:** quant-researcher, data-scout, backend-engineer, qa-reviewer.
+**Owners:** quant-researcher, data-scout, qa-reviewer.
+
+**Gate** (ADR 0005, thresholds approved by the owner)
+- Beats B1 and B2 (and B3 once ≥ 4 GWs exist) on squared error, paired bootstrap 90 %, all players
+  and expected starters.
+- Calibrated: |bias| ≤ 0.15 (all) and ≤ 0.30 (expected starters); slope 0.85–1.15; deciles within ±0.5.
+- Top-20 and captain decisions at least as good as the baselines.
+- Confirmed on 4 locked GWs never used while iterating.
+
+## Phase 6 — Move to Azure and open beta
+**Scope**
+- Owner decisions first: the domain (no FPL or Premier League marks), and the terms review — either
+  done, or the risk accepted by the owner for a free, non-commercial beta. Recorded here.
+- Cost estimate against £30/month (compute for API and solver jobs, storage, database, bandwidth) and
+  an Azure budget alert below the cap; options to the owner if over.
+- Deploy in UK South: secrets in Key Vault, TLS, monitoring, backups.
+- Open beta for the rest of the season: free, "beta" and "not affiliated" on every page.
+
+**Owners:** backend-engineer, ops-runner, data-scout (terms facts), qa-reviewer.
 
 **Gate**
-- Tuning keeps a change only when it wins on held-out weeks; the backtest harness shows it for at least one real run.
-- Rollback triggers in a test when error rises two weeks running.
-- Any promoted model (incl. the ensemble) beats the champion on points error, calibration and decision
-  quality (paired bootstrap 90 %) and the owner merges the PR.
+- Phases 3–5 gates passed; domain and terms decision recorded; cost estimate ≤ £30/month approved.
+- The deployed site passes the phase 4 checks again (20+ team ids, latency, throttle, privacy).
 
-## Phase 6 — Accounts and growth (after the terms review)
-**Scope** (to be planned)
-- Optional accounts and saved teams.
-- Mini-league and rival views; rank-aware (effective-ownership) mode.
-- Deadline notifications; multi-team comparison.
-- Any paid tier (never paid mini-league entry: FPL T&Cs 13, 28(g)).
+## Phase 7 — Continuous learning and next season
+**Scope**
+- `learn/tune.py` (Optuna, rolling 6–8 GW window, capped moves), `learn/backtest.py`, `make backtest`,
+  `/fpl-experiment`, auto-rollback; `models/ml_points.py`, `models/ensemble.py`.
+- Mini-league and rival views, notifications.
+- **Paid subscriptions next season:** a lawyer's review of FPL T&Cs 28(b), 28(d), 29 and Premier League
+  consent where needed, before any billing code; never paid mini-league features (13, 28(g)).
+
+**Owners:** quant-researcher, backend-engineer, frontend-engineer, data-scout, qa-reviewer.
 
 **Gate**
-- Owner and legal sign-off on terms, privacy and pricing before any paid feature launches.
+- Tuning keeps a change only when it wins on held-out weeks; rollback triggers in a test.
+- Legal sign-off recorded before any paid feature launches.

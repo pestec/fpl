@@ -17,6 +17,32 @@ Template:
 
 ---
 
+## 2026-12-10 — Plan — owner answers acted on; roadmap; GW15 logged
+- Source: `docs/strategy/2026-12-10-owner-answers-for-tech-lead.md` (Q-S1–Q-S9, ADRs 0001–0005).
+- **GW15 logged before the deadline (L15, ops-runner):** projection run `20261210T185143Z-projection-gw15`
+  (created 2026-12-10 18:51:43 UTC, complete, 679 players, 5,000 sims, seed 13, inputs_hash 373d6a41…,
+  **params_version 1**, i.e. bonus scale 0 because P0 is not merged yet) and decision run
+  `20261210T185151Z-decision-gw15-t312597`. No `gold.predictions` table yet (phase 4 W5); the run is
+  kept as the record. If P0 is approved and merged before 12-12 13:30 UTC, re-log GW15 on v2 (L15b);
+  both runs stay.
+- `docs/phases.md` re-sequenced to 7 phases (local first; phases 4–5 in parallel with 3; phase 5 =
+  ADR 0005 bar; phase 6 = Azure move + open beta; phase 7 = continuous learning + paid next season).
+  Backlog tests 41 passed on it. `docs/PRODUCT.md` §6/§7/§9 and the CLAUDE.md appendix re-drafted.
+  `docs/tasks/roadmap.md`: tracks, order, **Azure move estimate 2027-01-26 (before GW23)**.
+- Dispatched: P0-finish (reconcile params v2 with R1/R2a), RB-004 scoreboard, M3 rename; T3b running.
+
+## 2026-12-10 — Phase 3 — T4 merged (chip values and chip call)
+- Branch `worktree-agent-a12e7a0f2af447979` (fa4d148, 280d241) → main 62c2125; worktree removed.
+  quant-researcher; qa-reviewer PASS.
+- `optimise/chips.py`: FH 1-GW squad IP (budget = sell value + bank, 3/club, gain ≥ 0), WC horizon IP
+  (banked FTs kept through the WC week, normal rules after), BB = p1 bench, TC = p1 captain; play/hold/
+  unavailable; `expiry_warnings()`. 700 players: 1.3 s FH-only (312597), 32 s with all chips.
+- **main after merge: 945 passed, 1 skipped, 1 xfailed; lint green.**
+- Follow-ups (T4b, before any 9-GW plan): value GW20+ with the second-half chip set and pick play per
+  (chip, half); add `chips.triple_captain_multiplier` to rules.yaml (replaces the `TRIPLE_EXTRA`
+  literal); FH should not raise on a time-limited solve; contract §6 amendments (WC baseline = Σ p1 net
+  g..gw_to, unavailable rows unvalued, expiry warnings as a function).
+
 ## 2026-12-10 — Tooling — BL-fix merged (main green again)
 - Branches `worktree-agent-a954bec6d7a322790` (4a28904) + `…a38c5c4f7d765c92b` (255f6c5) → main baae66c;
   worktrees and branches removed. backend-engineer ×2; qa-reviewer BLOCK (warnings check loosened) → the

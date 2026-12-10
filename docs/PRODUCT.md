@@ -107,20 +107,20 @@ how and when it runs:
   × 6 GWs today), so the fast path must not run the full IP synchronously.
 - **Availability:** degrade to "last projection run" with a freshness label if FPL or a refresh fails.
 
-## 6. What changes in the build (summary; details in `docs/phases.md`)
-- **Phase 3 (in progress) is still valid.** It becomes the **decision engine**: lineup, captain,
-  transfer IP, top paths, chips, what-if and analysis, all callable per team id as a library function
-  (`recommend(team_id, gw, mode)`). The Markdown report stays as a developer and QA tool.
-- **The web app moves from phase 5 to phase 4.** This reverses the 2026-12-03 "build waits for phase 5"
-  and "localhost only" decisions.
-- **Prediction logging and the public track record come with the MVP.** Tuning and ML follow.
-- **Accounts, mini-league and rival tools, notifications and monetisation come last.** They are gated
-  on the terms review (§8).
+## 6. What changes in the build (summary; details in `docs/phases.md`, order in `docs/tasks/roadmap.md`)
+- **Local first, Azure later** (owner, Q-S7): the whole platform (engine, API, web, accounts, saved
+  plans) is built and run locally, cloud-ready. Move to Azure (UK South, £30/month, domain TBD) only
+  when phases 3–5 pass. Open beta starts after the move.
+- **Phase 3** is the decision engine, with **3/6/9-GW plans** (ADR 0003) and both chip sets.
+- **Phase 4** (local platform: API, web front end, optional accounts with saved plans, prediction
+  logging and grading) **starts now**, in parallel with phase 3.
+- **Phase 5** is the **launch accuracy bar** (ADR 0005) and the research loop, also in parallel.
+- **Phase 6** is the Azure move and open beta; **phase 7** continuous learning and paid next season.
 
 ## 7. Non-goals (for now)
 - Automatic transfers or any FPL account action.
 - Live in-game scoring (maybe later).
-- Paid tiers before the terms review and a lawyer's sign-off.
+- Paid tiers this season. Paid subscriptions next season only after a lawyer's review (§8, roadmap track G).
 - Data sources other than the FPL API until they beat the champion in a backtest (they stay optional).
 
 ## 8. Risks
@@ -146,29 +146,43 @@ how and when it runs:
 5. **Model accountability.** Public recommendations raise the stakes. That is why the track record,
    calibration and champion/challenger process are visible features, not internal ones.
 
-## 9. Decisions needed from the owner
-1. **Hosting:** where and what budget (for example a small VPS vs a managed platform), and the domain.
-2. **Launch gate:** private beta (invite or friends) before public? Recommended: yes, with the trust
-   page live.
-3. **Free vs paid:** free at launch? Recommended: free until the terms review is done.
-4. **Accounts:** none for the MVP (team id only)? Recommended: yes, none.
-5. **Horizon and defaults for users:** 6 GWs, balanced risk, FT banking on. Is that OK?
-6. **Order of work:** finish phase 3 (engine) before starting the web MVP, or start the web MVP in
-   parallel on the existing designs? Recommended: in parallel from T6, since the designs and API plan
-   already exist.
-7. **Previous decisions this overrides:** localhost-only (Q-N7), "no v2 build before phase 5" (Q-N1),
-   M1 (yes: the platform fetches a team on demand), M2 (only teams users request, cached).
-8. **CLAUDE.md edits** in the appendix: approve and apply (tech-lead cannot edit CLAUDE.md).
+## 9. Owner decisions (answered 2026-12-10; Q-S3–Q-S9, ADRs 0003–0005)
+1. **Hosting:** build and run locally first; then **Azure, UK South, £30/month** cap with a budget
+   alert. **Domain: open** (no FPL or Premier League marks).
+2. **Launch:** **open beta** for the rest of this season, after the Azure move, labelled "beta".
+3. **Pricing:** **free** this season; **paid subscriptions next season**, after a lawyer's review.
+4. **Accounts:** **optional** this season, to save transfer plans (ADR 0004). Team import needs no
+   sign-up. Never FPL credentials.
+5. **Defaults:** **3, 6 and 9-GW plans** for every user, balanced risk, FT banking to 5; the 6-GW plan
+   gives the headline; hold rule −4 ⇒ ≥ +6 xPts and ≥ 65 % beats hold (ADR 0003).
+6. **Order of work:** **front end starts now**; quant-researcher stays on the engine.
+7. **Overridden:** localhost-only (Q-N7), "no web build before phase 5" (Q-N1). M1 yes, M2 only teams
+   users request, M3 rename to `entry_gw`/`entry_squad`.
+8. **Launch condition:** ADR 0005 accuracy bar on 4 locked GWs; the full learning loop continues after.
+9. **Still open:** the domain; the terms-review decision (done, or risk accepted for a free
+   non-commercial beta) before the move; the CLAUDE.md edits below.
 
-## Appendix: proposed CLAUDE.md edits (not applied)
-- **Goal:** replace "for team 312597" with "for any FPL manager who enters a team id (public web
-  platform; 312597 is the default and test team)".
-- **Scope:** replace "v1 scope: team 312597 only, GW by GW, from ingestion to a recommendation report"
-  with "v1: engine + public web MVP (verdict, transfers, XI, captain, chips, what-if, track record)".
-- **Guardrails, scraping:** "personal use only" becomes "public, non-commercial until the terms review
-  is signed off; a 'not affiliated' notice on every page".
-- **Guardrails, new privacy line:** "store the minimum per-team data, with retention limits and
-  deletion on request; never store FPL credentials (we never ask for them)".
-- **FPL rules:** "5 yellow cards before a club's 19th game" becomes "5 yellow cards up to and including
-  a club's 19th league game".
-- **Layout:** add `src/fpl_intel/api/` (FastAPI) and `web/` (Next.js), per `docs/design/migration-plan.md`.
+## Appendix: proposed CLAUDE.md edits (re-drafted 2026-12-10, not applied; owner to approve)
+1. **Goal**, replace the first paragraph with: "A platform that helps any FPL manager decide, each
+   GW, whether to transfer or hold, which transfers, which XI, captain and chip. A user enters a team
+   id; the platform returns 3, 6 and 9-GW plans. It logs every prediction before the deadline, grades
+   it after the GW and changes the model only on evidence. 312597 is the default and test team.
+   **The platform recommends; the human clicks.** No automatic transfers, ever."
+2. **Scope**, replace "v1 scope: team 312597 only…" with: "This season: engine + web app built and run
+   **locally**, then moved to **Azure (UK South, ≤ £30/month)** for a free **open beta** once the
+   launch accuracy bar (ADR 0005) passes. Paid subscriptions next season only after a legal review."
+3. **Stack**, add: "FastAPI (`src/fpl_intel/api/`), Next.js + Tailwind (`web/`), Azure later. Settings
+   and secrets from environment variables; no Windows-only paths in API or web."
+4. **Medallion rules**, add: "Per-team data is fetched only for team ids users request, cached per
+   team per GW, through the global throttle. No crawling of other teams." Replace table names
+   `my_entry_gw`/`my_squad` with `entry_gw`/`entry_squad` (after M3 merges).
+5. **FPL rules**: "5 yellow cards before a club's 19th game" → "5 yellow cards up to and including a
+   club's 19th league game". "First chip set expires after GW19" → add "; a second set is available
+   from GW20".
+6. **Guardrails, scraping**: "personal use only" → "free and non-commercial this season; 'beta' and
+   'not affiliated' labels on every public page; no FPL or Premier League marks in the name or domain".
+7. **Guardrails, new**: "Privacy (UK GDPR): optional accounts store an email, team ids and saved plans
+   only; retention limit; deletion on request. Never ask for or store FPL credentials." and "No cloud
+   resources, deployment, DNS or spend until the owner says to move."
+8. **Layout**: add `src/fpl_intel/api/` and `web/`.
+9. **Commands**: add `make scoreboard` (launch scoreboard, RB-004) once it merges.
