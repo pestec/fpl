@@ -31,6 +31,19 @@ Template:
 - Minor: RB-001 C2 |bias| on total/all slightly worse, not stated; holdout `gw_rows` docstring wrap.
 - Open at stop: T3a with QA (pool-vs-full-market check, CBC threads change); P0 awaiting owner.
 
+## 2026-12-10 — Phase 3 — T3a QA BLOCK → T3a-fix dispatched
+- Branch `worktree-agent-a4cf107f7cea5a980` (c1dd8fd, 839a188, 3cefbd6). QA on a temporary merge with
+  main: 912 passed, ruff clean; slow 700×6 solve 8.09 s.
+- **BLOCK:** `candidate_pool` keeps a strict price/xpts Pareto frontier, so only one of N tied cheapest
+  players survives. On QA's adversarial market (12 tied £4.0m DEFs), pool p1 = 188.92 vs full market
+  191.41 (−2.49, both optimal). On random 300–700-player markets the pool was lossless (0.0000).
+- **Accepted:** removing CBC `threads=1`. QA reproduced the crash on the transfer IP (~99 s then
+  "Error while trying to execute"; 0.5 s without it), and determinism holds without it. Contract §1
+  to read "CBC default serial mode" when T3a merges.
+- T3a-fix (quant-researcher) dispatched: dominance-safe pool (k per price level, per-GW dominance), tie-break step
+  scaled to keep < 1e-3, regression tests (adversarial case, tied fodder, seeded pool-vs-full property),
+  slow test asserts `optimal`, `solver_gap` on time_limit.
+
 ## 2026-12-10 — Phase 3 — T7 merged (analysis tables)
 - Branches `worktree-agent-a2be14b31bfe4340d` (31fb897) + fix `worktree-agent-aa9fead2b41050e47`
   (0977057, bb1c738) → main 14ef6bf; both worktrees and branches removed.
