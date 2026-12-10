@@ -134,10 +134,10 @@ in the same line after `→ tech-lead:`.
 - notes:
 
 ### TR-018 — Plan dashboard with your notes per activity
-- status: next
+- status: done
 - phase: 3
 - agent: frontend-engineer
-- ref: this file
+- ref: d2ff11f; `make app` → Plan
 - notes:
 
 ## Remaining: engine (phase 3)

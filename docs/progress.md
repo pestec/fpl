@@ -17,6 +17,14 @@ Template:
 
 ---
 
+## 2026-12-10 — Merges: RB-004 scoreboard, TR-018 Plan page
+- **RB-004** (`worktree-agent-a8d1a1e58d61ef1cd`, 84f5dc3) → 23b6d4d. quant-researcher; QA PASS. `make scoreboard`
+  (ADR 0005 bar, B1/B2/B3, deterministic, read-only). Champion GW6–14: 10/17 pass; fails calibration
+  (starter bias +0.42, slope 0.81/0.53, deciles). After merge: 981 passed, lint green. QA wording
+  fixes applied to RB-004.md (7102376).
+- **TR-018** (`worktree-agent-ab66e942ad888125c`, a9c2dd4) → d2ff11f. frontend-engineer; QA PASS (full run on the
+  identical scratch merge: 985 passed). Plan page reads/writes `docs/tracker.md` notes only.
+
 ## 2026-12-10 — Logging — GW15 re-logged on params v2 (L15b)
 - ops-runner. Projection run `20261210T192414Z-projection-gw15` (created 19:24:14 UTC, complete, params v2,
   inputs_hash e091b14f…, 5,000 sims, seed 13) and decision run `20261210T192421Z-decision-gw15-t312597`.
