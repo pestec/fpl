@@ -43,6 +43,11 @@ Template:
 - T3a-fix (quant-researcher) dispatched: dominance-safe pool (k per price level, per-GW dominance), tie-break step
   scaled to keep < 1e-3, regression tests (adversarial case, tied fodder, seeded pool-vs-full property),
   slow test asserts `optimal`, `solver_gap` on time_limit.
+- T3a-fix result (`worktree-agent-a56e42fc5362ac77b`, 3c84b98, f2bc1f8): dominance-safe pool, lossless on
+  QA's market and 3 seeded markets, but it keeps 567–673 of ~700 players, is provably lossless only within one GW,
+  and adds ~2 min of slow tests. **Tech-lead decision (simplest correct design): drop the pool, solve
+  the full market.** T3a-fix2 dispatched. Determinism comes from sorted-id model build; lower-id
+  preference among exact clones is best-effort (step below CBC tolerance at ~700 players).
 
 ## 2026-12-10 — Phase 3 — T7 merged (analysis tables)
 - Branches `worktree-agent-a2be14b31bfe4340d` (31fb897) + fix `worktree-agent-aa9fead2b41050e47`
