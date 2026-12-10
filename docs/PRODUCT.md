@@ -3,7 +3,7 @@
 - Date: 2026-12-10 · Author: tech-lead, from the owner's direction of 2026-12-10
 - Status: **direction set by the owner; the decisions in §9 are open.** This document replaces "a weekly
   run for one team" as the goal. `docs/PLAN.md` and `docs/phases.md` follow it.
-- Competitor and terms research (data-scout) is in progress and will be folded into §4 and §8.
+- Competitor and terms research (data-scout, 2026-12-10) is folded into §4 and §8; full notes in `docs/research/market/`.
 
 ## 1. What we are building
 A public web platform where **any FPL manager enters their team id** and, within seconds, gets an
@@ -53,9 +53,38 @@ Benchmark: **fplcopilot.com**. The bar is "similar, but much better".
 7. **Speed and mobile-first UX.** The verdict appears within seconds of entering a team id.
 
 ## 4. Competitive landscape
-_To be filled from data-scout's review (fplcopilot.com in depth; FPL Review, Fantasy Football Hub,
-LiveFPL, Fantasy Football Fix and others): features, pricing, model claims, weaknesses, and the gaps
-we can win on._
+Source: `docs/research/market/competitors-2026-12-10.md` (data-scout, 2026-12-10). Every claim there has
+a link. Vendor claims are marked as such.
+- **fplcopilot.com:**
+  - Team ID only.
+  - Free tier: solver (1 run per GW), xPts table, Rate My Team (0–100), FDR, price changes, compare,
+    predicted line-ups.
+  - Pro: unlimited runs, a 10-GW horizon, "players that would raise your score"; price not visible.
+  - Model: per-component xPts. Accuracy evidence is vendor-stated only ("beat the previous model on 18
+    of 20 evaluation sets"), with **no published error, calibration or live track record**.
+  - "Autopilot" acts on the user's FPL account with stored credentials: a trust and terms risk.
+  - Its pages contradict each other on horizon (8 vs 10 GW).
+- **Others:**
+  - FPL Review: odds-based projections and a multi-period solver.
+  - Fantasy Football Hub: Trustpilot 4.5 from 1.3k reviews; some complaints that AI transfers alone are
+    not good.
+  - Fantasy Football Fix: £6.95–7.95 a month.
+  - Fantasy Football Scout: £10 a month or £50 a year.
+  - fpl.team: resells fplcopilot projections.
+  - Official FPL Companion: no predicted points.
+- **Gaps we can win on (the research's 10 points, adopted as product requirements):**
+  1. **Public graded track record** every GW (error, bias, calibration); competitors publish none.
+  2. **Intervals and calibration plots** for xPts, minutes and captain outcomes.
+  3. **Explicit HOLD verdict** with gain vs holding, P(beats hold) and the −4 break-even.
+  4. **Top-3 plans with ranges** and a risk-appetite toggle, not one answer.
+  5. **Multi-week planning** with FT banking to 5, price effects and chip windows (GW19 expiry).
+  6. **Reproducible "why" panels** from code (per-component xPts and fixture drivers), not an LLM.
+  7. **Speed:** precomputed shared projections; any Team ID in seconds; no run caps on the core.
+  8. **Team ID only, never credentials, no autopilot:** a trust and terms advantage.
+  9. **"What would change my mind" triggers:** team news, flags, price locks, re-run alerts.
+  10. **Decision-quality benchmarks vs baselines** (hold, template, naive form) and a public model changelog.
+- **Not yet verified:** user sentiment on Reddit and X (the search tool indexes them poorly), LiveFPL
+  and FPL Review pricing, FPL Form.
 
 ## 5. Architecture changes
 The engine we have built stays (bronze/silver/gold, projections, sims, optimisers). What changes is
@@ -95,10 +124,19 @@ how and when it runs:
 - Data sources other than the FPL API until they beat the champion in a backtest (they stay optional).
 
 ## 8. Risks
-1. **FPL terms of use.** A public (and later commercial) service built on the FPL API may conflict
-   with FPL or Premier League terms and trademarks. data-scout is collecting the clauses, and **a lawyer
-   should confirm before a public launch**. We use a "not affiliated with the Premier League or FPL"
-   notice like other third-party sites.
+1. **FPL terms of use.** Facts are in `docs/research/market/fpl-terms-2026-12-10.md`; they are not legal advice.
+   - The 2026/27 FPL T&Cs para 28(d) bar players from "use automated systems to access the Game and
+     extract information"; it is unclear whether this binds anonymous use of the public API.
+   - 28(b) bars commercial exploitation of information obtained through the Game.
+   - 29 says the Premier League owns the marks and "any Game data", and requires prior written consent.
+   - 13 and 28(g) ban paid or subscription-gated mini-league entry.
+   - The premierleague.com terms add database rights and a "no endorsement implied" rule.
+   - No rate limit is published. `bootstrap-static` is cached (max-age 300).
+   - Paid competitors (fplcopilot, Fantasy Football Fix, Fantasy Football Scout) operate with
+     "not affiliated" notices, but that is not evidence of permission.
+   - **Consequences for us:** stay free and non-commercial until a lawyer reviews 28(b), 28(d) and 29;
+     don't use "FPL" or Premier League marks in the product name or logo without advice; never ask
+     for credentials; keep a global throttle and cache; no paid mini-league features ever.
 2. **Rate limits and blocking.** On-demand per-team fetches multiply requests. Mitigations: caching,
    queueing, a global throttle, and the option to compute from the user's picks submitted in the browser.
 3. **Privacy (UK/EU GDPR).** Team ids link to named managers. Store as little as possible, set
