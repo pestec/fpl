@@ -168,7 +168,9 @@ def gw_rows(
     rates = res.fixture_rates.select(
         pl.col("fixture_id").cast(pl.Int32), pl.col("club_id").cast(pl.Int32), "cs_prob"
     )
-    outcome = silver["team_gw"].filter((pl.col("gw") == gw) & pl.col("goals_against").is_not_null())
+    outcome = bl.with_goals_against(silver["team_gw"]).filter(
+        (pl.col("gw") == gw) & pl.col("goals_against").is_not_null()
+    )
     outcome = outcome.select(
         pl.col("team_id").cast(pl.Int32).alias("club_id"),
         pl.col("fixture_id").cast(pl.Int32),

@@ -113,9 +113,27 @@ def p60_rate(player_gw: pl.DataFrame, gw: int, n: int, long_play: int) -> pl.Dat
     )
 
 
+def with_goals_against(team_gw: pl.DataFrame) -> pl.DataFrame:
+    """`team_gw` with ``goals_against``; when absent (older extracts) it is the other club's
+    ``goals_for`` in the same fixture."""
+    if "goals_against" in team_gw.columns:
+        return team_gw
+    opp = team_gw.select(
+        "fixture_id",
+        pl.col("team_id").alias("_opp"),
+        pl.col("goals_for").alias("goals_against"),
+    )
+    return (
+        team_gw.join(opp, on="fixture_id", how="left")
+        .filter(pl.col("_opp") != pl.col("team_id"))
+        .drop("_opp")
+    )
+
+
 def cs_rate(team_gw: pl.DataFrame, gw: int, n: int) -> pl.DataFrame:
     """`club_id, cs_rate`: the club's clean-sheet share over its finished window fixtures."""
     w = window(gw, n)
+    team_gw = with_goals_against(team_gw)
     fin = team_gw.filter(pl.col("gw").is_in(w) & pl.col("goals_against").is_not_null())
     league = float((fin["goals_against"] == 0).mean()) if fin.height else 0.0
     clubs = team_gw.select(pl.col("team_id").cast(pl.Int32).alias("club_id")).unique()
