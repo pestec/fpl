@@ -127,10 +127,10 @@ in the same line after `→ tech-lead:`.
 - notes:
 
 ### TR-017 — Launch scoreboard: model vs simple baselines (`make scoreboard`)
-- status: in-progress
+- status: done
 - phase: 5
 - agent: quant-researcher
-- ref: RB-004 (built; QA next). Passes 10 of 17 checks; fails calibration
+- ref: RB-004 merged; passes 10 of 17 launch checks, fails calibration (docs/research/results/RB-004.md)
 - notes:
 
 ### TR-018 — Plan dashboard with your notes per activity
