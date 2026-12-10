@@ -40,9 +40,11 @@ xpts alone, as before, dropped tied cheap fodder (QA block on T3a).
 owned players first, then the rest, each by player id; `pick_{i,k}` costs `step × rank / T`
 with `step = tie_break_step(...)`: `TIE_BREAK` for small pools, scaled down so a squad held over
 the horizon costs at most Σ_pos quota × n_pos × step < `MAX_PERTURBATION` (1e-3 pts). On a ~700
-player pool the step is ~3e-7, i.e. ~5e-8 per variable per rank over 6 GWs, under CBC's 1e-7
-tolerance: CBC may then return either of two exactly tied plans, still deterministically (the
-model is built in sorted-id order, so the same inputs give the same model file and answer).
+player pool the step is ~3.5e-7, i.e. ~6e-8 per variable per rank over 6 GWs, under CBC's 1e-7
+tolerance. CBC still preferred the lower id of two exact clones there (slow test), but that is
+not guaranteed: it may return either of two exactly tied plans, still deterministically (the
+model is built in sorted-id order, so the same inputs give the same model file and answer). The
+lossless pool was chosen over a step above 1e-7 (contract §1 v0.3 trade-off).
 While the step is resolved, owned players ranking first means a transfer with zero xpts gain is
 not made for the tie-break alone.
 
@@ -145,8 +147,7 @@ def tie_break_step(pool: Sequence[int], players: Mapping[int, _Player], sr: Squa
     """Per-rank tie-break step: `TIE_BREAK`, or less so the worst squad's total perturbation
     Σ_pos quota × n_pos × step stays below `MAX_PERTURBATION` (contract §1 v0.3)."""
     bound = sum(
-        quota * sum(players[i].position == pos for i in pool)
-        for pos, quota in sr.positions.items()
+        quota * sum(players[i].position == pos for i in pool) for pos, quota in sr.positions.items()
     )
     return min(TIE_BREAK, MAX_PERTURBATION / (bound + 1))
 

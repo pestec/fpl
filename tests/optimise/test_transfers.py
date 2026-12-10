@@ -15,8 +15,8 @@ import polars as pl
 import pytest
 
 from fpl_intel.models.config import load_params, load_rules
-from fpl_intel.optimise._constraints import TIE_BREAK, OptimiseError, SquadRules
 from fpl_intel.optimise import transfers
+from fpl_intel.optimise._constraints import TIE_BREAK, OptimiseError, SquadRules
 from fpl_intel.optimise.transfers import (
     MAX_PERTURBATION,
     TransferPlans,
@@ -534,6 +534,18 @@ def test_pool_matches_full_market_on_random_markets(monkeypatch, seed, n, horizo
     print(f"seed {seed}: {n} + 15 players, pool {size}, {pooled:.4f} vs {full:.4f}")
     assert size < n + 15
     assert pooled == pytest.approx(full, abs=1e-6)
+
+
+@pytest.mark.slow
+def test_tie_break_still_prefers_lower_id_at_pool_size():
+    # two exact clones (same club, price, xpts), worth buying in GW1 only, one transfer a GW:
+    # with ~670 players over 6 GWs the step is below 1e-7 per variable and still resolved
+    gws = list(range(1, 7))
+    cands, rows, sell = random_world(5, {"GKP": 80, "DEF": 245, "MID": 245, "FWD": 115}, gws)
+    cands += [(901, "MID", 18, 40), (900, "MID", 18, 40)]
+    rows += [(900, 1, 30.0), (901, 1, 30.0)]
+    res = run(cands=cands, xp_rows=rows, gws=gws, bank=10, sell=sell, max_transfers_per_gw=1)
+    assert 900 in p1_moves(res, 1)[0] and 901 not in p1_moves(res, 1)[0]
 
 
 def test_invariants_on_a_random_market():
