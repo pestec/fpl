@@ -7,7 +7,6 @@ clubs (club = id); candidates have ids >= 101. p1 comes from the real `plan_tran
 from __future__ import annotations
 
 import copy
-import dataclasses
 import json
 import time
 
@@ -152,12 +151,12 @@ def test_one_row_per_chip_per_gw_and_schema_holds():
     assert values.height == len(NAMES) * len(gws)
     assert values["chip"].unique(maintain_order=True).to_list() == NAMES
     assert set(NAMES) == set(CHIPS)
-    spec = dataclasses.replace(CHIP_VALUES)  # full schema, decision-run columns added
-    validate(spec, as_gold(values))
+    validate(CHIP_VALUES, as_gold(values))  # the gold schema, decision-run columns added
     assert set(values["recommend"]) <= {"play", "hold"}  # everything available here
-    assert values.filter(pl.col("recommend") == "play")["chip"].n_unique() == values.filter(
-        pl.col("recommend") == "play"
-    ).height  # at most one play GW per chip
+    assert (
+        values.filter(pl.col("recommend") == "play")["chip"].n_unique()
+        == values.filter(pl.col("recommend") == "play").height
+    )  # at most one play GW per chip
 
 
 def test_deterministic_and_input_order_free():
@@ -185,9 +184,10 @@ def test_free_hit_gain_is_non_negative_on_random_markets():
         values, p1 = run(cands, xrows, gws, bank=seed, sell=sell)
         fh = rows(values, FREEHIT)
         assert (fh["gain_xpts"] >= 0).all()
-        assert fh["baseline_xpts"].to_list() == p1.plans.filter(pl.col("plan_id") == "p1").sort(
-            "gw"
-        )["net_xpts"].to_list()
+        assert (
+            fh["baseline_xpts"].to_list()
+            == p1.plans.filter(pl.col("plan_id") == "p1").sort("gw")["net_xpts"].to_list()
+        )
         assert (fh["gain_xpts"] > 0).any()  # a random market has something to gain
 
 
@@ -246,7 +246,8 @@ def test_wildcard_gain_non_negative_on_random_markets():
 def test_wildcard_can_be_worth_less_than_the_free_hit_in_its_gw():
     """Five 30-xpt players in GW1 who blank in GW2 (cost 50, own clubs). A Free Hit takes them
     for GW1 only; a wildcard keeps them into GW2 (1 FT to undo), so its horizon gain is lower."""
-    cands = [(101 + k, pos, 40 + k, 50) for k, pos in enumerate(["DEF", "DEF", "MID", "MID", "FWD"])]
+    stars = ["DEF", "DEF", "MID", "MID", "FWD"]
+    cands = [(101 + k, pos, 40 + k, 50) for k, pos in enumerate(stars)]
     xrows = base_rows([1, 2]) + [(c[0], 1, 30.0) for c in cands] + [(c[0], 2, 0.0) for c in cands]
     values, _ = run(cands, xrows, [1, 2], max_transfers_per_gw=1)
     fh = rows(values, FREEHIT).filter(pl.col("gw") == 1)["gain_xpts"][0]
@@ -379,7 +380,9 @@ def test_full_market_700_players_six_gws_runtime():
     chip_values(squad, only_fh, xp, prices, gws, p1, RULES, PARAMS)
     fh_elapsed = time.perf_counter() - t1
     print(f"chips, 700 players x 6 GWs: all available {elapsed:.1f} s; FH only {fh_elapsed:.1f} s")
-    print(values.select("chip", "gw", "gain_xpts", "recommend"))
+    for r in values.select("chip", "gw", "gain_xpts", "recommend").rows():
+        print(r)
+    assert elapsed < float(PARAMS["optimise"]["time_limit_s"])  # all four chips, every GW
     validate(CHIP_VALUES, as_gold(values))
     assert (rows(values, FREEHIT)["gain_xpts"] >= 0).all()
     assert (rows(values, WILDCARD)["gain_xpts"] >= -1e-6).all()

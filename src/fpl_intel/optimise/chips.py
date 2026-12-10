@@ -139,7 +139,9 @@ def _market(squad: pl.DataFrame, prices: pl.DataFrame, sr: SquadRules) -> _Marke
         group = sorted((i for i in pool if players[i].position == pos),
                        key=lambda i: (not players[i].owned, i))  # fmt: skip
         ranks.update({i: r for r, i in enumerate(group, start=1)})
-    bound = sum(q * sum(players[i].position == pos for i in pool) for pos, q in sr.positions.items())
+    bound = sum(
+        q * sum(players[i].position == pos for i in pool) for pos, q in sr.positions.items()
+    )
     step = min(TIE_BREAK, MAX_PERTURBATION / (bound + 1))
     return _Market(players, pool, ranks, step)
 
@@ -157,7 +159,9 @@ def free_hit(
     sr: SquadRules,
     time_limit_s: float,
 ) -> tuple[float, list[int]]:
-    """Best one-GW squad (XI + captain) within `budget`: (XI xpts incl. captain bonus, squad ids)."""
+    """Best one-GW squad (XI + captain) within `budget`.
+
+    Returns (XI xpts incl. the captain bonus, squad ids)."""
     extra = sr.captain_multiplier - 1.0
     positions = {i: m.players[i].position for i in m.pool}
     clubs = {i: m.players[i].club for i in m.pool}
@@ -364,10 +368,7 @@ def chip_values(
         expiry = state[chip].get("expires_after_gw")
         for j, g in enumerate(gws):
             avail = is_available(state[chip], g, target_gw, split)
-            if chip == WILDCARD:
-                base = sum(net[h] for h in gws[j:])
-            else:
-                base = net[g]
+            base = sum(net[h] for h in gws[j:]) if chip == WILDCARD else net[g]
             value = base
             if avail and chip == FREEHIT:
                 fh, _ = free_hit(m, xp, g, budget, sr, time_limit)
