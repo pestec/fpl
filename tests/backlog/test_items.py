@@ -258,3 +258,19 @@ def test_missing_field_and_bad_heading():
         parse_backlog("## Items\n\n### Not an id\n")
     with pytest.raises(BacklogFormatError):
         parse_backlog("# Backlog\nno items heading\n")
+
+
+def test_update_description_keeps_blank_line_before_next_heading(tmp_path):
+    head = "- status: proposed\n- type: ops\n- priority: P3\n- phase: 3\n- owner: owner\n"
+    text = (
+        f"{PREAMBLE}\n### BL-001 — First\n{head}- added: 2026-12-01\n"
+        f"### BL-002 — Second\n{head}- added: 2026-12-01\n"
+    )
+    (tmp_path / "backlog.md").write_bytes(text.encode())
+    _, sha = read_items(tmp_path)
+    update_item(tmp_path, "BL-001", expected_sha256=sha, description="Now described.")
+    out = raw(tmp_path).decode().replace("\r\n", "\n")
+    assert "Now described.\n\n### BL-002" in out
+    items = {i.id: i for i in read_items(tmp_path)[0]}
+    assert items["BL-001"].description == "Now described."
+    assert items["BL-002"].description == ""

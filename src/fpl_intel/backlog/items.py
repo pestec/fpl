@@ -328,8 +328,6 @@ def add_item(
     )
     if parsed.lines and parsed.lines[-1].strip():
         parsed.lines.append("")
-    elif not parsed.lines:
-        pass
     parsed.lines.extend(render_item(item).split("\n"))
     parsed.final_newline = True
     _commit(docs_root, parsed, expected_sha256)
@@ -379,6 +377,8 @@ def update_item(docs_root: Path, item_id: str, *, expected_sha256: str, **change
         new_rest = [""] * trailing
         if desc:
             new_rest = ["", *desc.split("\n"), *new_rest]
+            if not trailing and block.end < len(lines):
+                new_rest.append("")  # keep a blank line before the next heading
         lines[block.field_end : block.end] = new_rest
     _commit(docs_root, parsed, expected_sha256)
     reread, _ = _read(docs_root)

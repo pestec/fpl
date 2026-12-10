@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 from fpl_intel.backlog import (
@@ -108,11 +109,22 @@ def test_real_docs_smoke(real_docs):
     status = {p.number: p.status for p in board.phases}
     assert [*status] == [1, 2, 3, 4, 5]
     assert status[1] == status[2] == PhaseStatus.DONE
-    assert status[3] == PhaseStatus.IN_PROGRESS
-    assert status[4] == status[5] == PhaseStatus.NOT_STARTED
-    p3 = {t.id: t for t in board.tasks if t.phase == 3}
-    assert set(p3) >= {"O1", "P0", "R1", "R2", "T1", "T2", "T3a", "T3b", "T4", "T5", "T6"}
-    assert all(t.status == TaskStatus.PLANNED for t in p3.values())
+    p3 = {t.id for t in board.tasks if t.phase == 3}
+    assert p3 >= {"O1", "P0", "R1", "R2", "T1", "T2", "T3a", "T3b", "T4", "T5", "T6", "T7"} | {
+        "T8a",
+        "T9",
+        "T10",
+    }
+    # The rule itself, computed independently from the parsed progress entries.
+    entries, _ = parse_progress(real_docs)
+    gate_ok = {
+        e.phase: True for e in entries if e.phase is not None and e.gate in ("passed", "accepted")
+    }
+    for t in board.tasks:
+        merged_ids = {i for e in entries if e.merged and e.phase == t.phase for i in e.task_ids}
+        named = any(i == t.id or re.fullmatch(re.escape(t.id) + r"[a-z]+", i) for i in merged_ids)
+        expected = TaskStatus.DONE if named or gate_ok.get(t.phase) else TaskStatus.PLANNED
+        assert t.status == expected, (t.phase, t.id)
     t1 = next(t for t in board.tasks if t.phase == 1 and t.id == "T1")
     assert t1.status == TaskStatus.DONE and t1.merged_on == date(2026, 12, 2)
     t2 = next(t for t in board.tasks if t.phase == 2 and t.id == "T2")
