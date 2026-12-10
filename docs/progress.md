@@ -17,6 +17,15 @@ Template:
 
 ---
 
+## 2026-12-10 — Tooling — TS1 merged (cheaper tests)
+- Branch `worktree-agent-ab01be54bd294e3dd` (b4b6e18, 669f74f) → 5e15831. backend-engineer; QA PASS (scratch merge,
+  989 passed twice, lint green). Owner-authorised hook change: edits run only the mapped test folder/file
+  (`-m "not slow" -x`); docs/config run nothing. `pytest-xdist`, `make test`/`test-fast` with `-n auto`;
+  5 optimiser tests marked slow (still in `make test`); no test removed, no assertion changed.
+- Fast suite 189 s → 33 s (after merge: 979 passed). Full suite 490 s → about 140–170 s; one 700×6 top-5 test
+  (~2 min) bounds it.
+- Follow-up: the hook no longer maps `/app-web/`; add `web/` → its tests when the web app (W2) lands.
+
 ## 2026-12-10 — Merges: RB-004 scoreboard, TR-018 Plan page
 - **RB-004** (`worktree-agent-a8d1a1e58d61ef1cd`, 84f5dc3) → 23b6d4d. quant-researcher; QA PASS. `make scoreboard`
   (ADR 0005 bar, B1/B2/B3, deterministic, read-only). Champion GW6–14: 10/17 pass; fails calibration
