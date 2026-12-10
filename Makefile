@@ -3,7 +3,7 @@
 # and sh (Linux cloud runs). Pipeline targets fail loudly until their phase implements them.
 
 .DEFAULT_GOAL := help
-.PHONY: help setup test test-fast lint fmt ingest ingest-team ingest-daily build project sim repro holdout report grade backtest app
+.PHONY: help setup test test-fast lint fmt ingest ingest-team ingest-daily build project sim repro holdout scoreboard report grade backtest app
 
 help:
 	@echo Targets:
@@ -20,6 +20,7 @@ help:
 	@echo   sim        Monte Carlo simulation                   (phase 2)
 	@echo   repro      GW13 model vs reference table, offline extract (phase 2; SETS="bonus.scale=0")
 	@echo   holdout    hold-out backtest GW6-12, read-only (SILVER= FROM= TO= SEED= OUT= SIMS= VARIANTS= BASELINE=)
+	@echo   scoreboard launch scoreboard vs ADR 0005, read-only (SILVER= BRONZE= FROM= TO= SEED= BOOT= EVAL= OUT=)
 	@echo   report     optimisers + weekly Markdown report      (phase 3)
 	@echo   app        Streamlit dashboard                      (phase 3)
 	@echo   grade      grade last GW predictions, scorecard     (phase 4)
@@ -59,6 +60,8 @@ repro:
 	uv run python -m fpl_intel.models.reference_check --silver tests/fixtures/gw13 $(if $(SIMS),--sims $(SIMS)) $(if $(SEED),--seed $(SEED)) $(foreach s,$(SETS),--set $(s))
 holdout:
 	uv run python -m fpl_intel.learn.holdout $(if $(SILVER),--silver $(SILVER)) $(if $(FROM),--from $(FROM)) $(if $(TO),--to $(TO)) $(if $(SEED),--seed $(SEED)) $(if $(OUT),--out $(OUT)) $(if $(SIMS),--sims $(SIMS)) $(if $(VARIANTS),--variants $(VARIANTS)) $(if $(BASELINE),--baseline $(BASELINE))
+scoreboard:
+	uv run python -m fpl_intel.learn.scoreboard $(if $(SILVER),--silver $(SILVER)) $(if $(BRONZE),--bronze $(BRONZE)) $(if $(FROM),--from $(FROM)) $(if $(TO),--to $(TO)) $(if $(SEED),--seed $(SEED)) $(if $(BOOT),--boot $(BOOT)) $(if $(EVAL),--eval $(EVAL)) $(if $(OUT),--out $(OUT))
 report:
 	$(error make report: not implemented yet - phase 3)
 app:
