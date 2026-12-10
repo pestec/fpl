@@ -69,3 +69,13 @@ bonus:
 sim:
   haul_min_pts: 10         # haul = player scores >= this in a GW (chat-model value)
   blank_max_pts: 2         # blank = player scores <= this in a GW (chat-model value)
+
+# Optimisers (phase 3, docs/contracts/gold-phase3.md §9). Neutral starting values, not tuned
+# results; tuning is backlog #5/#6 (challengers).
+optimise:
+  bench_weight: 0.0        # weight of bench xpts in the transfer objective (challenger later)
+  gw_decay: 1.0            # per-GW discount of future xpts (1.0 = none; challenger later)
+  ft_value: 0.0            # value of one banked FT at horizon end (challenger later)
+  captain_candidates: 5
+  time_limit_s: 60
+  max_transfers_per_gw: 2  # search bound per GW for p1..p5 (wildcards are §6, not plans)
