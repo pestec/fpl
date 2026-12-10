@@ -17,6 +17,23 @@ Template:
 
 ---
 
+## 2026-12-10 — Tooling — BL-001 merged (backlog dashboard)
+- Branch / commits: `worktree-agent-a99af6746f19ed1fc` (bd2b70e, e5beee2, a43121e; backend-engineer hit
+  the turn limit after committing) + fix-up `worktree-agent-ab6ed77edb3a250af` (38b865f merge, 688fe24)
+  → main 037ee5b. Both worktrees and branches removed.
+- Agent(s): backend-engineer ×2; qa-reviewer BLOCK (real-docs smoke test froze phase-3 statuses that main
+  had already moved past), then PASS.
+- What changed: `src/fpl_intel/backlog/` (read-only parsers for phases/tasks/progress/research; lossless
+  reader/writer for `docs/backlog.md` with sha256 conflict check and atomic replace; derived task and
+  phase status), `paths.docs_root()` (`FPL_DOCS_ROOT`), Streamlit page `app/pages/4_Backlog.py`
+  (`make app` → Backlog). Owner request; outside the phase plan. Contract `docs/contracts/backlog.md`
+  v0.1.1; seeded `docs/backlog.md` (BL-001…BL-016).
+- Evidence: `make test` on main after merge 867 passed, 1 skipped, 1 xfailed; ruff clean on src/tests/app.
+  QA served the page headless on a copy of the docs (200). Tests never write the real `docs/`.
+- Open: `make lint` fails on main only because of the owner's `.claude/hooks/run_tests_if_code.py`
+  (3 ruff errors + format); owner to fix or exclude `.claude/` from ruff. From now on tech-lead triages
+  `proposed` items in `docs/backlog.md` at each phase plan.
+
 ## 2026-12-10 — Phase 3 — R1 merged (RB-002 step 1: bonus scale sweep)
 - Branch `worktree-agent-a1d890aee13d07169` (a5a783d; quant-researcher hit the turn limit right after
   committing) → main ab7c778; worktree and branch removed. qa-reviewer PASS, every headline number

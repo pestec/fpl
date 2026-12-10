@@ -46,3 +46,5 @@ description of the page sections, any contract gap you found (proposed change, d
 
 ## Status
 - 2026-12-10: spec + contract v0.1 written; delegated to backend-engineer.
+- 2026-12-10: first session hit the turn limit (work committed); QA BLOCK on a time-bound smoke test;
+  contract v0.1.1; fix-up merged on top; QA PASS; merged to main as 037ee5b. Done.

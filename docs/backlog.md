@@ -16,7 +16,7 @@ How it works:
 ## Items
 
 ### BL-001 — Backlog dashboard page
-- status: in-progress
+- status: done
 - type: feature
 - priority: P2
 - phase: unscheduled
