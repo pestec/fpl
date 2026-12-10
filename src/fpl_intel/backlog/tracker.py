@@ -1,4 +1,4 @@
-"""docs/tracker.md: every activity with status, agent and owner notes. Only `notes:` lines are written."""
+"""docs/tracker.md: every activity, its agent and owner notes. Only `notes:` lines are written."""
 
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ def _scan(text: str):
         if line.startswith("## "):
             section = line[3:].strip()
             cur = None
-        elif (m := _ITEM.match(line)):
+        elif m := _ITEM.match(line):
             cur = [m.group(1), m.group(2), section, {}]
             out.append(cur)
         elif cur is not None and (f := _FIELD.match(line)):
@@ -86,8 +86,14 @@ def parse_tracker(docs_root: Path) -> tuple[list[TrackerItem], list[str]]:
         ph = val.get("phase", "")
         items.append(
             TrackerItem(
-                iid, title, section, status, int(ph) if ph.isdigit() else None,
-                val.get("agent", ""), val.get("ref", ""), val.get("notes", ""),
+                iid,
+                title,
+                section,
+                status,
+                int(ph) if ph.isdigit() else None,
+                val.get("agent", ""),
+                val.get("ref", ""),
+                val.get("notes", ""),
             )
         )
     return items, warnings
@@ -95,8 +101,14 @@ def parse_tracker(docs_root: Path) -> tuple[list[TrackerItem], list[str]]:
 
 def tracker_df(items: list[TrackerItem]) -> pl.DataFrame:
     schema = {
-        "id": pl.Utf8, "title": pl.Utf8, "section": pl.Utf8, "status": pl.Utf8,
-        "phase": pl.Int64, "agent": pl.Utf8, "ref": pl.Utf8, "notes": pl.Utf8,
+        "id": pl.Utf8,
+        "title": pl.Utf8,
+        "section": pl.Utf8,
+        "status": pl.Utf8,
+        "phase": pl.Int64,
+        "agent": pl.Utf8,
+        "ref": pl.Utf8,
+        "notes": pl.Utf8,
     }
     rows = [i.__dict__ for i in items]
     return pl.DataFrame(rows, schema=schema)

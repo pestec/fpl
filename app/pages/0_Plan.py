@@ -54,12 +54,18 @@ def section(key: str, heading: str, sub: pl.DataFrame) -> None:
         st.write("None.")
         return
     view = sub.select(
-        pl.col("id").alias("ID"), pl.col("title").alias("Activity"),
-        pl.col("agent").alias("Agent"), pl.col("status").alias("Status"),
-        pl.col("ref").alias("Ref"), pl.col("notes").alias("Your notes"),
+        pl.col("id").alias("ID"),
+        pl.col("title").alias("Activity"),
+        pl.col("agent").alias("Agent"),
+        pl.col("status").alias("Status"),
+        pl.col("ref").alias("Ref"),
+        pl.col("notes").alias("Your notes"),
     ).to_pandas()
     edited = st.data_editor(
-        view, key=f"ed_{key}", hide_index=True, use_container_width=True,
+        view,
+        key=f"ed_{key}",
+        hide_index=True,
+        width="stretch",
         disabled=["ID", "Activity", "Agent", "Status", "Ref"],
     )
     if st.button("Save notes", key=f"save_{key}"):
@@ -76,11 +82,11 @@ def section(key: str, heading: str, sub: pl.DataFrame) -> None:
 
 section("done", "Done", df.filter(pl.col("status") == "done"))
 section(
-    "active", "In progress and waiting",
+    "active",
+    "In progress and waiting",
     df.filter(pl.col("status").is_in(["in-progress", "waiting-owner"])),
 )
-st.title("Remaining")
+st.header("Remaining")
 rem = df.filter(pl.col("status").is_in(["next", "planned"]))
-for sec in rem["section"].unique(maintain_order=True).to_list():
-    sub = rem.filter(pl.col("section") == sec)
-    section("rem_" + sec, sec.replace("Remaining: ", "").capitalize(), sub)
+for ph in rem["phase"].unique(maintain_order=True).to_list():
+    section(f"rem_{ph}", f"Phase {ph}", rem.filter(pl.col("phase") == ph))
