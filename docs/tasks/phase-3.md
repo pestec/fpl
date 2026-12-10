@@ -14,6 +14,10 @@ T2 lineup + captain IP (quant) ──► T3a transfer IP ──► T3b top-5 pat
 T7 analysis tables (backend, after T1) ────────────────────────────────┘                     T8a report renderer (frontend, after T1) ─► T9 app page
                                                          T3b ─► T10 beam baseline + replay (gate evidence)
 ```
+**2026-12-10 direction change:** public platform for all FPL managers (`docs/PRODUCT.md`). Phase 3 is
+now the decision engine. T11 (what-if) and T12 (`recommend()` + latency) are added. The Markdown report
+and Streamlit stay as developer/QA tools, and the web MVP is phase 4.
+
 Every task branches from `main`, is reviewed by qa-reviewer and merged before a dependent task
 starts. Tasks with no shared files run in parallel. Size: 1–2 modules per task (phase-2 lesson:
 quant tasks with more than about 3 modules hit the 40-turn limit).
@@ -124,6 +128,19 @@ Plans, captain table, XI/bench, chips, EO for a chosen team, read from gold.
 paths with a greedy XI) and a replay over past GWs (team 312597's squads at each past deadline from
 bronze picks; projections as-of k−1 via the holdout cut). Gate evidence: IP objective ≥ beam objective on
 every replayed GW (same projections, same constraints); report the differences.
+
+## T11 — What-if engine (quant-researcher) — after T5 (added 2026-12-10, public platform)
+`src/fpl_intel/optimise/whatif.py`: `evaluate(team_id, gw, moves, captain, horizon) -> WhatIfResult`
+(rule checks, hit cost, auto XI, common-random-number sim vs hold) + CLI; `/fpl-what-if` calls the CLI.
+One code path for the CLI, the command and the future API (`docs/design/migration-plan.md` §6).
+
+## T12 — `recommend()` entry point + latency (backend-engineer + quant-researcher) — after T6
+`fpl_intel.recommend(team_id, gw, mode='fast'|'full')`: loads the team's public state (cached bronze →
+entry_state), reuses the latest shared projection run, and returns the verdict (hold vs transfer, gain,
+beats-hold %), XI, captain, alternatives and chips as one typed object (the future API response).
+**Fast** = XI, captain and 1-GW best moves without the 6-GW IP; **full** = the decision run (T6).
+Measure p50/p95 on 20 real team ids (top-100 entries already in bronze); gate: fast p95 ≤ 3 s, full p95 ≤ 30 s
+or a documented plan.
 
 ## Gate (docs/phases.md)
 - ops-runner: from a clean `make build`, `/fpl-week` steps (`make sim`, `make report`) produce a full

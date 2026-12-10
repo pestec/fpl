@@ -17,6 +17,19 @@ Template:
 
 ---
 
+## 2026-12-10 — Direction change: public platform for all FPL managers (owner)
+- Owner: fpl-intel is "a platform for all FPL players to make informed decisions on their transfers,
+  whether to transfer or keep the current team and the best first eleven", "similar but much better
+  than fplcopilot.com". Tech-lead updated the plan: `docs/PRODUCT.md` (new), `docs/PLAN.md` goal/scope,
+  `docs/phases.md` re-sequenced (3 decision engine + `recommend()` + latency; **4 public web MVP**;
+  5 learning loop + better models; 6 accounts/growth after the terms review), `docs/tasks/phase-3.md` T11
+  what-if + T12 `recommend()`.
+- Overrides earlier decisions (owner to confirm, PRODUCT.md §9): localhost-only (Q-N7), no v2 build before
+  phase 5 (Q-N1), M1 (yes: on-demand team fetch), M2 (requested teams only, cached).
+- data-scout dispatched: fplcopilot.com + competitors review, FPL/PL terms of use (facts only; lawyer
+  before any commercial launch). Results go into PRODUCT.md §4 and §8.
+- Proposed CLAUDE.md edits are in the PRODUCT.md appendix (owner applies them).
+
 ## 2026-12-10 — Phase 3 — R2a merged (RB-001 part 1: attack-rate windows) · live silver rebuilt
 - Branch `worktree-agent-a1366b646c81b497d` (9515c7e, 786d88c) → main 208eb8f; worktree removed.
   quant-researcher; qa-reviewer PASS (all numbers reproduced).

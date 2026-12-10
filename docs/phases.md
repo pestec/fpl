@@ -43,48 +43,77 @@ Week counts are estimates for part-time work. Phases 1–4 should land before th
   averages) within ~5%. The owner supplies the reference numbers in `docs/reference/gw13.md`.
 - Same seed gives identical output; 5,000 sims run in a reasonable time on the laptop.
 
-## Phase 3 — Decisions, report and dashboard (≈ weeks 4–5)
+> **Re-sequenced 2026-12-10** after the owner's direction change to a public platform (`docs/PRODUCT.md`).
+> Phases 1–2 are unchanged and done. Phase 3 keeps its scope and adds an on-demand `recommend()` entry
+> point and a latency budget. The web MVP moves up to phase 4 (it was part of phase 5). The open
+> decisions in `docs/PRODUCT.md` §9 may change phases 4–6.
+
+## Phase 3 — Decision engine (in progress)
 **Scope**
 - `optimise/lineup.py` (best XI + bench order, captain safe/balanced/bold), `optimise/transfers.py`
   (multi-week IP, GW+1..GW+6, FT banking to 5, hits, sell prices, 3/club, top 5 paths),
-  `optimise/chips.py` (FH gain per GW, WC, BB, TC, chip expiry).
-- `analysis/`: top-100 effective ownership, price-change forecast, card-ban risk.
-- Weekly Markdown report (`make report`), Streamlit dashboard (`make app`), `/fpl-week` working.
+  `optimise/chips.py` (FH gain per GW, WC, BB, TC, chip expiry), plan simulation vs hold.
+- `analysis/`: top-100 effective ownership, price watch, card-ban risk.
+- `optimise/whatif.py`: evaluate user-chosen transfers and captain against hold (one code path for
+  the CLI, `/fpl-what-if` and the future API).
+- **`recommend(team_id, gw, mode)`**: one library entry point that loads a team's public state and
+  returns the verdict (hold or transfer, gain, beats-hold %), XI, captain, alternatives and chips. It
+  has a **fast mode** (XI, captain, 1-GW moves) and a **full mode** (6-GW plan + sims).
+- Markdown report (`make report`) and Streamlit (`make app`) as developer/QA tools; `/fpl-week TEAM=<id>`.
 
-**Owners:** quant-researcher (optimisers), frontend-engineer (report + app), backend-engineer
-(analysis tables), qa-reviewer.
+**Owners:** quant-researcher (optimisers), backend-engineer (analysis, wiring), frontend-engineer
+(report + app), qa-reviewer.
 
 **Gate**
-- `/fpl-week` produces a full report from a clean `make build`.
+- `/fpl-week` produces a full report from a clean `make build`, for 312597 and a second team.
 - Constraint tests pass (budget with sell prices, 3/club, formations, FT banking).
 - On past GWs, the IP lineup/transfer plan scores ≥ the old greedy/beam search on expected points.
+- **Latency measured** on the laptop for 20 real team ids: fast mode p95 ≤ 3 s, full mode p95 ≤ 30 s
+  (or a documented plan to reach it).
 
-## Phase 4 — Learning loop (≈ weeks 5–7)
+## Phase 4 — Public web MVP
 **Scope**
-- Every run logs to `gold.predictions` (`run_id`, model versions, inputs hash) before the deadline.
-- `learn/grade.py`: MAE by component and position, Brier/calibration, decision quality;
-  `docs/scorecard.md`; `make grade`, `/fpl-grade`.
+- Prediction logging from day one: every shared projection run writes `gold.predictions` before the
+  deadline; `learn/grade.py` minimal grading (error, calibration, decision quality) → public track record.
+- Scheduler: shared ingest (daily + pre-deadline), shared projection/sim refresh; on-demand per-team
+  fetch with cache and a global FPL throttle.
+- `src/fpl_intel/api/` (FastAPI): team lookup, verdict (fast), plan job (async, cached), what-if,
+  track record; read-only on shared data; rate limits per client.
+- `web/` (Next.js + Tailwind, designs in `docs/design/`): team-id entry, verdict page, transfers and
+  alternatives, XI and captain, chips, sandbox, plan ahead, trust page; mobile-first; "not affiliated" notice,
+  privacy notice.
+- Hosting, TLS, secrets, monitoring, backups (`docs/PRODUCT.md` §9 decides where).
+
+**Owners:** backend-engineer (API, scheduler, hosting), frontend-engineer (web), quant-researcher
+(grading), ops-runner (deploy/runs), data-scout (terms), qa-reviewer.
+
+**Gate**
+- Terms review done (data-scout facts + owner/lawyer decision) before anything is public.
+- Private beta: 20+ real team ids end to end; latency targets met; FPL request rate never above the throttle;
+  load test at the target concurrency.
+- Track record page shows at least the GWs graded since logging started, reproducible (same scorecard twice).
+- Privacy: retention and deletion implemented; no FPL credentials ever requested.
+
+## Phase 5 — Learning loop and better models
+**Scope**
 - `learn/tune.py` (Optuna, rolling 6–8 GW window, capped moves per week) and `learn/backtest.py`
-  (champion vs challenger, paired bootstrap); `make backtest`, `/fpl-experiment`.
-- `decisions` table, news-extract skill wired into availability, auto-rollback rule.
+  (champion vs challenger, paired bootstrap); `make backtest`, `/fpl-experiment`; auto-rollback rule.
+- Research backlog challengers (`docs/research/backlog.md`): bonus shrinkage/BPS, attack-rate shrinkage,
+  minutes model, odds blend, horizon/decay/hit threshold, captain EV vs EO.
+- `models/ml_points.py` (LightGBM points + minutes), `models/ensemble.py`; optional external
+  sources via data-scout once they add signal.
+- `decisions` table (what users were told, aggregated outcomes), news extraction wired into availability.
 
-**Owners:** quant-researcher, backend-engineer, qa-reviewer.
+**Owners:** quant-researcher, data-scout, backend-engineer, qa-reviewer.
 
 **Gate**
-- Past GWs re-grade reproducibly (same scorecard twice).
-- Tuning keeps a parameter change only when it wins on held-out weeks; the backtest harness shows
-  that for at least one real tuning run.
+- Tuning keeps a change only when it wins on held-out weeks; the backtest harness shows it for at least one real run.
 - Rollback triggers in a test when error rises two weeks running.
+- Any promoted model (incl. the ensemble) beats the champion on points error, calibration and decision
+  quality (paired bootstrap 90 %) and the owner merges the PR.
 
-## Phase 5 — ML, ensemble and v2 platform (after GW19)
-**Scope**
-- `models/ml_points.py` (LightGBM points + minutes), `models/ensemble.py` (weights re-learned weekly
-  over rules model, ML, `ep_next`, FPL Joe).
-- Optional external sources via data-scout (FPL Joe, FBref, Understat) as features once they add signal.
-- v2 app: FastAPI over DuckDB + Next.js/Tailwind; weekly schedule running unattended.
+## Phase 6 — Accounts and growth (after the terms review)
+**Scope (to be planned):** optional accounts, saved teams, mini-league and rival views, rank-aware
+(effective-ownership) mode, deadline notifications, multi-team comparison, any paid tier.
 
-**Owners:** quant-researcher, data-scout, backend-engineer, frontend-engineer, ops-runner, qa-reviewer.
-
-**Gate**
-- The ensemble challenger beats the rules champion on held-out GWs (points error, calibration,
-  decision quality) in a paired bootstrap at 90%, and the owner merges the PR.
+**Gate:** owner and legal sign-off on terms, privacy and pricing before launch of any paid feature.

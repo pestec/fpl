@@ -4,9 +4,14 @@ Dec 1, 2026 · @Cosmin Peste
 
 ## Goal and principles
 
-Build a local platform that turns everything this season's FPL analysis used into one repeatable weekly run. It outputs a transfer plan, a captain, a lineup and a chip call, then scores its own predictions after each gameweek and adjusts itself.
+> **Direction update 2026-12-10 (owner):** fpl-intel is a **public platform for all FPL managers**, not a
+> weekly run for one team. Benchmark: fplcopilot.com, "similar but much better". The product
+> direction, architecture changes, risks and open decisions are in **`docs/PRODUCT.md`**, and the
+> re-sequenced phases are in `docs/phases.md`. The modelling sections below still describe the engine.
 
-**Scope (v1):** any FPL team id the user enters (default and test team 312597), GW-by-GW for every gameweek of the season, from data ingestion to a recommendation report. Shared data is fetched once; per-team data is keyed by team id (see `docs/design/multi-team-plan.md`). GW13 and GW19 appear in this plan as reference points (the recorded test week and the first chip-set expiry), not as the only weeks the platform serves. Accounts and subscriptions are a later phase that needs its own terms and hosting decisions. No automatic transfers: the platform recommends and you click.
+Build a public web platform where any FPL manager enters a team id and gets an evidence-based answer to **transfer or hold, which transfers, and which XI** (plus captain and chips). The engine projects every player, simulates the gameweeks, optimises transfers over several weeks, logs every prediction before the deadline, grades it afterwards, and adjusts itself only on evidence.
+
+**Scope (v1):** the decision engine plus a public web MVP for any team id (default and test team 312597), every gameweek of the season. Shared data (players, fixtures, projections, simulations) is computed once per refresh for everyone. Per-team data is fetched on demand and cached (see `docs/design/multi-team-plan.md` and `docs/PRODUCT.md` §5). GW13 and GW19 appear in this plan as reference points (the recorded test week and the first chip-set expiry), not limits. Accounts, mini-league tools and any paid tier come later, after a terms review. No automatic transfers: the platform recommends and the manager clicks.
 
 **Principles**
 
