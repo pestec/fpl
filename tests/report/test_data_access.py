@@ -13,7 +13,7 @@ FUNCS = {
     "players": da.players,
     "fixtures": da.fixtures,
     "player_gw": da.player_gw,
-    "my_squad": da.my_squad,
+    "entry_squad": da.entry_squad,
 }
 
 
@@ -35,13 +35,13 @@ def test_table_sizes_and_ids():
     assert da.teams().height == 20
     assert da.gameweeks().height == 38
     assert da.fixtures().height == 380
-    assert da.my_squad().height == 15
+    assert da.entry_squad().height == 15
     assert da.players()["player_id"].is_unique().all()
     assert set(da.players()["position"].unique()) <= {"GKP", "DEF", "MID", "FWD"}
 
 
-def test_my_squad_unfillable_columns_are_null():
-    sq = da.my_squad()
+def test_entry_squad_unfillable_columns_are_null():
+    sq = da.entry_squad()
     for col in ("purchase_price", "sell_price", "purchase_gw", "purchase_source", "bronze_run_ts"):
         assert sq[col].null_count() == sq.height, col
     assert sq["is_captain"].sum() == 1
@@ -50,30 +50,30 @@ def test_my_squad_unfillable_columns_are_null():
     assert sq["now_cost"].null_count() == 0
 
 
-def test_my_squad_default_and_explicit_team(monkeypatch):
+def test_entry_squad_default_and_explicit_team(monkeypatch):
     monkeypatch.delenv("FPL_TEAM_ID", raising=False)
-    default = da.my_squad()
+    default = da.entry_squad()
     assert set(default["team_id"]) == {312597}
-    other = da.my_squad(team_id=99000001)
+    other = da.entry_squad(team_id=99000001)
     assert other.height == 15 and set(other["team_id"]) == {99000001}
-    assert da.my_squad(team_id=312597).equals(default)
+    assert da.entry_squad(team_id=312597).equals(default)
 
 
 def test_unknown_team_is_a_clear_error():
     with pytest.raises(da.UnknownTeamError, match="99000002"):
-        da.my_squad(team_id=99000002)
+        da.entry_squad(team_id=99000002)
     with pytest.raises(da.UnknownTeamError, match="99000002"):
-        da.my_entry_gw(team_id=99000002)
+        da.entry_gw(team_id=99000002)
 
 
 def test_silver_filters_by_team(tmp_path):
     (tmp_path / "silver").mkdir()
     schema = {"team_id": pl.Int32, "gw": pl.Int32}
     frame = pl.DataFrame({"team_id": [1, 1, 2], "gw": [1, 2, 1]}, schema=schema)
-    frame.write_parquet(tmp_path / "silver" / "my_entry_gw.parquet")
-    assert da.my_entry_gw(team_id=1)["gw"].to_list() == [1, 2]
+    frame.write_parquet(tmp_path / "silver" / "entry_gw.parquet")
+    assert da.entry_gw(team_id=1)["gw"].to_list() == [1, 2]
     with pytest.raises(da.UnknownTeamError, match="3"):
-        da.my_entry_gw(team_id=3)
+        da.entry_gw(team_id=3)
 
 
 def test_player_gw_team_id_derived_and_filter():

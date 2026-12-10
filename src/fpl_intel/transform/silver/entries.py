@@ -32,7 +32,7 @@ def _check_entries(df: pl.DataFrame, tables: dict) -> None:
         fail(T, "must not be empty")
     if (df["team_id"] <= 0).any():
         fail(T, "team_id must be positive")
-    for other in ("my_entry_gw", "my_squad"):  # the same teams in every per-team table
+    for other in ("entry_gw", "entry_squad"):  # the same teams in every per-team table
         if other in tables:
             extra = set(df["team_id"].to_list()) ^ set(tables[other]["team_id"].to_list())
             if extra:

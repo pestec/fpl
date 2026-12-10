@@ -184,8 +184,8 @@ def run_model(
     )
 
     squad_gw = None
-    if team_id is not None and "my_squad" in silver:
-        squad = silver["my_squad"].filter(pl.col("team_id") == team_id)
+    if team_id is not None and "entry_squad" in silver:
+        squad = silver["entry_squad"].filter(pl.col("team_id") == team_id)
         if squad.height:
             ids = set(squad["player_id"].to_list())
             result = simulate_squad(

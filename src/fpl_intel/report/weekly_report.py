@@ -62,7 +62,7 @@ class ReportInputs:
     teams: pl.DataFrame | None = None  # silver
     fixtures: pl.DataFrame | None = None  # silver (kept for fixture look-ups)
     gameweeks: pl.DataFrame | None = None  # silver
-    my_squad: pl.DataFrame | None = None  # silver, the squad behind entry_state.picks_gw
+    entry_squad: pl.DataFrame | None = None  # silver, the squad behind entry_state.picks_gw
 
 
 # --- formatting ----------------------------------------------------------------------------
@@ -214,7 +214,7 @@ def _squad_section(inp: ReportInputs, names: _Names) -> list[str]:
             f"· picks from GW{es['picks_gw']}"
         )
         out.append("")
-    if not _has(inp.my_squad):
+    if not _has(inp.entry_squad):
         return [*out, NA, ""]
     cards = (
         {r["player_id"]: r for r in inp.card_risk.iter_rows(named=True)}
@@ -226,7 +226,9 @@ def _squad_section(inp: ReportInputs, names: _Names) -> list[str]:
         if _has(inp.price_watch)
         else {}
     )
-    squad = sorted(inp.my_squad.iter_rows(named=True), key=lambda r: names.sort_key(r["player_id"]))
+    squad = sorted(
+        inp.entry_squad.iter_rows(named=True), key=lambda r: names.sort_key(r["player_id"])
+    )
     rows = []
     for r in squad:
         pid = r["player_id"]
@@ -534,7 +536,9 @@ def _eo_section(inp: ReportInputs, names: _Names) -> list[str]:
         return [*out, NA, ""]
     tpl = {r["player_id"]: r for r in inp.template.iter_rows(named=True)}
     owned = (
-        [r["player_id"] for r in inp.my_squad.iter_rows(named=True)] if _has(inp.my_squad) else []
+        [r["player_id"] for r in inp.entry_squad.iter_rows(named=True)]
+        if _has(inp.entry_squad)
+        else []
     )
     cands = inp.captain["player_id"].unique().to_list() if _has(inp.captain) else []
 
@@ -650,7 +654,7 @@ def load_report_inputs(team_id: int, decision_run_id: str | None = None) -> Repo
         teams=silver(da.teams),
         fixtures=silver(da.fixtures),
         gameweeks=silver(da.gameweeks),
-        my_squad=silver(da.my_squad, team_id),
+        entry_squad=silver(da.entry_squad, team_id),
     )
 
 

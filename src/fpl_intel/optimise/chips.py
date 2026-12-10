@@ -331,8 +331,9 @@ def chip_values(
 ) -> pl.DataFrame:
     """`gold.chip_values` rows (contract §6) without run_id / team_id / provenance.
 
-    `squad`: `my_squad` rows (`player_id`, `position`, `club_id`, `sell_price`). `entry_state`: one
-    row (`target_gw`, `bank`, `squad_sell_value`, `chips_json`). `xpts_by_gw`: projection rows
+    `squad`: `entry_squad` rows (`player_id`, `position`, `club_id`, `sell_price`).
+    `entry_state`: one row (`target_gw`, `bank`, `squad_sell_value`, `chips_json`).
+    `xpts_by_gw`: projection rows
     (`player_id`, `gw`, `xpts`). `prices`: the buyable market (`player_id`, `position`, `club_id`,
     `now_cost`). `p1_frames`: `transfers.plan_transfers(...)` output (its `plans` and `lineup`;
     only `plan_id == 'p1'` rows are read). Sorted by chip (rules order) then GW.

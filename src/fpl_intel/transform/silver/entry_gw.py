@@ -1,4 +1,4 @@
-"""silver.my_entry_gw: one row per team per gameweek of the entry's history (silver contract)."""
+"""silver.entry_gw: one row per team per gameweek of the entry's history (silver contract)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from fpl_intel.transform.context import BuildContext, extract
 from fpl_intel.transform.schemas import I32, UTF8, col, fail
 from fpl_intel.transform.silver._entry import req, rules
 
-T = "my_entry_gw"
+T = "entry_gw"
 
 COLS = {
     "team_id": col(I32, src=None),

@@ -35,7 +35,7 @@ TABLES = [
     "players",
     "teams",
     "gameweeks",
-    "my_squad",
+    "entry_squad",
 ]
 SECTIONS = [
     "# FPL weekly recommendation",
@@ -115,7 +115,7 @@ def test_missing_table_degrades(table):
         ("lineup", "## XI and bench"),
         ("chip_values", "## Chip call"),
         ("template", "## Top-100 ownership"),
-        ("my_squad", "## Squad status and flags"),
+        ("entry_squad", "## Squad status and flags"),
     ],
 )
 def test_missing_main_table_says_not_available(table, section):

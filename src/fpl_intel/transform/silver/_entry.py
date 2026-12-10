@@ -1,4 +1,4 @@
-"""Private helpers shared by my_entry_gw, my_squad, entries, top100_picks (rules + strict keys).
+"""Private helpers shared by entry_gw, entry_squad, entries, top100_picks (rules + strict keys).
 
 Which teams to build comes from `BuildContext.team_ids()`; the id resolver is `paths.team_id`.
 """

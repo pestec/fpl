@@ -128,7 +128,7 @@ def extract(
 
 
 def team_gaps(rels: set[str], tid: int) -> list[str]:
-    """What a team's bronze files lack to build `my_entry_gw`, `my_squad` and `entries`."""
+    """What a team's bronze files lack to build `entry_gw`, `entry_squad` and `entries`."""
     gaps = [f"entry/{tid}/{name}" for name in TEAM_REQUIRED if f"entry/{tid}/{name}" not in rels]
     if not any(_PICKS.match(rel) for rel in rels):
         gaps.append(f"entry/{tid}/picks/*.json")

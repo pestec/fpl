@@ -95,14 +95,14 @@ def test_extract_is_small_and_has_the_model_tables():
     names = {f.name for f in files}
     for t in ("teams", "team_gw", "fixtures", "players", "player_gw", "prices_daily", "gameweeks"):
         assert f"{t}.parquet" in names
-    assert {"my_squad.parquet", "game_config.json", "_extract.json"} <= names
+    assert {"entry_squad.parquet", "game_config.json", "_extract.json"} <= names
 
 
 def test_extract_holds_every_reference_player_and_the_squad(reference):
     players = pl.read_parquet(DEFAULT_SILVER / "players.parquet")["player_id"].to_list()
     snapshot = pl.read_parquet(DEFAULT_SILVER / "prices_daily.parquet")
     assert snapshot["snapshot_date"].n_unique() == 1
-    squad = pl.read_parquet(DEFAULT_SILVER / "my_squad.parquet")
+    squad = pl.read_parquet(DEFAULT_SILVER / "entry_squad.parquet")
     assert squad.height == 15 and set(squad["team_id"]) == {reference["team_id"]}
     for p in reference["players"]:
         assert p["player_id"] in players

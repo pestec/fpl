@@ -29,10 +29,10 @@ from fpl_intel.transform.context import BuildContext
 from fpl_intel.transform.schemas import SilverValidationError, table_spec, validate
 from fpl_intel.transform.silver import (
     entries,
+    entry_gw,
+    entry_squad,
     fixtures,
     gameweeks,
-    my_entry_gw,
-    my_squad,
     player_gw,
     players,
     prices_daily,
@@ -57,8 +57,8 @@ SILVER_TABLES: dict[str, ModuleType] = {
     "prices_daily": prices_daily,
     "player_gw": player_gw,
     "team_gw": team_gw,
-    "my_entry_gw": my_entry_gw,
-    "my_squad": my_squad,
+    "entry_gw": entry_gw,
+    "entry_squad": entry_squad,
     "entries": entries,
     "top100_picks": top100_picks,
 }
