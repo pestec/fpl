@@ -131,6 +131,4 @@ def test_real_docs_smoke(real_docs):
     assert {"T2a", "T2b", "T2c", "T2d", "T2f"} <= {t.id for t in board.tasks if t.phase == 2}
     assert len(board.items) >= 16
     assert len(board.research) >= 10
-    # Phases still sketched as prose (e.g. "to be planned") legitimately lack bullets.
-    ignorable = ("has no scope bullets", "has no gate bullets")
-    assert [w for w in board.warnings if not any(m in w for m in ignorable)] == []
+    assert board.warnings == []
