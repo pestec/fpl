@@ -23,24 +23,39 @@ program over the horizon GWs:
   + bench_weight × bench xpts) - hit_cost × Σ paid + ft_value × FT after the last GW, minus the
   tie-break below.
 
-**Pool and tie-break (contract §1, v0.3):** the IP sees owned players plus, per position, the
-best candidates (the price/xpts Pareto frontier first, then by horizon xpts), at most
-`pool_per_position(rules)` per position. One id set serves every GW: within a position the rank is
-owned players first, then the rest, each by player id; `pick_{i,k}` costs `TIE_BREAK × rank / T`.
-A squad held over the horizon therefore costs at most Σ_pos quota × n_pos × TIE_BREAK < 1e-3 pts
-(`MAX_PERTURBATION`); owned players ranking first means a transfer with zero xpts gain is never
-made for the tie-break alone.
+**Pool (contract §1, v0.3):** the IP sees every owned player plus, per position, each candidate
+that is not *redundant*. A candidate j is redundant when the pool already holds non-owned players
+of his position, each no more expensive and at least as good in every horizon GW, from at least
+`dominators_needed(pos)` = quota(pos) + floor((size - 1) / max_per_club) distinct clubs (exact
+ties: the lower id dominates). Why that many: in any squad holding j, at most quota - 1 dominators
+sit in the squad at j's position and at most floor((size - 1) / max_per_club) other clubs are full,
+so one dominator d is free; swapping j for d keeps the squad valid, the budget (d costs no more and
+sells at the price paid), the moves and FTs, and scores at least as much in every GW. So for a
+one-GW horizon the pool loses nothing against the full market. Over several GWs the squad around
+j can change while he is held and block more clubs; the pool is then lossless unless those moves
+block every dominator club of j (not seen on the seeded markets of the tests). Ranking by horizon
+xpts alone, as before, dropped tied cheap fodder (QA block on T3a).
+
+**Tie-break (contract §1, v0.3):** one id set serves every GW. Within a position the rank is
+owned players first, then the rest, each by player id; `pick_{i,k}` costs `step × rank / T`
+with `step = tie_break_step(...)`: `TIE_BREAK` for small pools, scaled down so a squad held over
+the horizon costs at most Σ_pos quota × n_pos × step < `MAX_PERTURBATION` (1e-3 pts). On a ~700
+player pool the step is ~3e-7, i.e. ~5e-8 per variable per rank over 6 GWs, under CBC's 1e-7
+tolerance: CBC may then return either of two exactly tied plans, still deterministically (the
+model is built in sorted-id order, so the same inputs give the same model file and answer).
+While the step is resolved, owned players ranking first means a transfer with zero xpts gain is
+not made for the tie-break alone.
 
 Output rows carry no `run_id` / `team_id` / provenance; the decision-run step adds them.
 """
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
 import polars as pl
 import pulp
 
@@ -121,13 +136,19 @@ class _Path:
     gap: float | None
 
 
-def pool_per_position(rules: Mapping[str, Any]) -> int:
-    """Largest players-per-position pool whose worst-case tie-break stays < MAX_PERTURBATION."""
-    size = SquadRules.from_rules(rules).size
-    n = int(MAX_PERTURBATION / (TIE_BREAK * size))
-    while n * size * TIE_BREAK >= MAX_PERTURBATION:
-        n -= 1
-    return n
+def dominators_needed(sr: SquadRules, position: str) -> int:
+    """Distinct clubs of dominating pool players that make a candidate redundant (module doc)."""
+    return int(sr.positions[position]) + (sr.size - 1) // sr.max_per_club
+
+
+def tie_break_step(pool: Sequence[int], players: Mapping[int, _Player], sr: SquadRules) -> float:
+    """Per-rank tie-break step: `TIE_BREAK`, or less so the worst squad's total perturbation
+    Σ_pos quota × n_pos × step stays below `MAX_PERTURBATION` (contract §1 v0.3)."""
+    bound = sum(
+        quota * sum(players[i].position == pos for i in pool)
+        for pos, quota in sr.positions.items()
+    )
+    return min(TIE_BREAK, MAX_PERTURBATION / (bound + 1))
 
 
 def horizon_xpts(xpts_by_gw: pl.DataFrame, gws: Sequence[int]) -> dict[tuple[int, int], float]:
@@ -171,30 +192,38 @@ def _players(squad: pl.DataFrame, prices: pl.DataFrame, sr: SquadRules) -> dict[
 
 def candidate_pool(
     players: Mapping[int, _Player],
-    total_xpts: Mapping[int, float],
+    xp: Mapping[tuple[int, int], float],
+    gws: Sequence[int],
     sr: SquadRules,
-    per_position: int,
 ) -> list[int]:
-    """Owned players plus, per position, up to `per_position - owned` candidates: the
-    price/xpts Pareto frontier (cheapest first, each strictly better than every cheaper one),
-    then the rest, both by horizon xpts desc, now_cost asc, player id."""
+    """Owned players plus every non-redundant candidate (module doc), sorted by id.
+
+    Candidates are visited cheapest first, then by horizon xpts desc, then id, so a player's
+    dominators come before him; j is dropped when the kept non-owned players with `buy <=` his
+    and xpts `>=` his in every GW of `gws` span `dominators_needed` distinct clubs."""
     pool: list[int] = []
     for pos in sr.positions:
-        owned = sorted(i for i, p in players.items() if p.owned and p.position == pos)
-        others = [i for i, p in players.items() if not p.owned and p.position == pos]
-        room = max(per_position - len(owned), 0)
-        best = -math.inf
-        frontier: set[int] = set()
-        for i in sorted(others, key=lambda i: (players[i].buy, -total_xpts.get(i, 0.0), i)):
-            if total_xpts.get(i, 0.0) > best:
-                frontier.add(i)
-                best = total_xpts.get(i, 0.0)
-
-        def key(i: int) -> tuple[float, int, int]:
-            return (-total_xpts.get(i, 0.0), players[i].buy or 0, i)
-
-        ranked = sorted(frontier, key=key) + sorted(set(others) - frontier, key=key)
-        pool += owned + ranked[:room]
+        need = dominators_needed(sr, pos)
+        pool += [i for i, p in players.items() if p.owned and p.position == pos]
+        vec = {
+            i: np.array([xp.get((i, g), 0.0) for g in gws], dtype=float)
+            for i, p in players.items()
+            if not p.owned and p.position == pos
+        }
+        order = sorted(vec, key=lambda i: (players[i].buy or 0, -float(vec[i].sum()), i))
+        kept_x = np.empty((len(order), len(gws)))
+        kept_cost = np.empty(len(order))
+        kept_club = np.empty(len(order), dtype=np.int64)
+        n = 0
+        for i in order:
+            cost = float(players[i].buy or 0)
+            if n:
+                dom = (kept_cost[:n] <= cost) & (kept_x[:n] >= vec[i]).all(axis=1)
+                if np.unique(kept_club[:n][dom]).size >= need:
+                    continue
+            kept_x[n], kept_cost[n], kept_club[n] = vec[i], cost, players[i].club
+            n += 1
+            pool.append(i)
     return sorted(pool)
 
 
@@ -228,7 +257,7 @@ def _solve_best(
     clubs = {i: players[i].club for i in pool}
     buyable = [i for i in pool if not players[i].owned]
     ranks = _tie_ranks(pool, players)
-    n_gw = len(gws)
+    step = tie_break_step(pool, players, sr) / len(gws)
 
     prob = pulp.LpProblem("transfers", pulp.LpMaximize)
     obj: list[Any] = []
@@ -264,7 +293,7 @@ def _solve_best(
         w = decay ** (gw - gws[0])
         obj += [
             w * xp.get((i, gw), 0.0) * (xi[i] + extra * cap[i] + bench_w * (pick[i] - xi[i]))
-            - TIE_BREAK * ranks[i] / n_gw * pick[i]
+            - step * ranks[i] * pick[i]
             for i in pool
         ]
         obj.append(-hit * paid)
@@ -395,6 +424,10 @@ def plan_transfers(
     rows (a double GW has two rows, a blank none). `prices`: the buyable players (`player_id`,
     `position`, `club_id`, `now_cost`). Raises `OptimiseError` if the IP is infeasible and
     `ValueError` on bad inputs.
+
+    `solver_status` is `optimal` or `time_limit`. `solver_gap` is 0.0 when optimal and None on
+    `time_limit`: PuLP's CBC command interface returns the incumbent but not CBC's best bound,
+    so the gap is unknown and left null rather than guessed.
     """
     gws = sorted({int(g) for g in gws})
     if not gws:
@@ -410,10 +443,7 @@ def plan_transfers(
         raise ValueError(f"bank {bank} < 0")
     players = _players(squad, prices, sr)
     xp = horizon_xpts(xpts_by_gw, gws)
-    total: dict[int, float] = {}
-    for (pid, _), x in xp.items():
-        total[pid] = total.get(pid, 0.0) + x
-    pool = candidate_pool(players, total, sr, pool_per_position(rules))
+    pool = candidate_pool(players, xp, gws, sr)
     owned = [i for i, p in players.items() if p.owned]
 
     plans, moves, lineups = [], [], []

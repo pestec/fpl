@@ -1,6 +1,7 @@
 """Multi-week transfer IP (`optimise/transfers.py`, contract gold-phase3 §1, §3 v0.3).
 
-Offline, small synthetic pools with hand-checkable answers; one slow test on a ~700-player pool.
+Offline, small synthetic pools with hand-checkable answers; slow tests compare the candidate
+pool with the full market and time a ~700-player, 6-GW plan.
 Owned squad: ids 1-2 GKP, 3-7 DEF, 8-12 MID, 13-15 FWD; candidates have ids >= 101.
 """
 
@@ -15,14 +16,17 @@ import pytest
 
 from fpl_intel.models.config import load_params, load_rules
 from fpl_intel.optimise._constraints import TIE_BREAK, OptimiseError, SquadRules
+from fpl_intel.optimise import transfers
 from fpl_intel.optimise.transfers import (
     MAX_PERTURBATION,
     TransferPlans,
     _players,
     _tie_ranks,
     candidate_pool,
+    dominators_needed,
+    horizon_xpts,
     plan_transfers,
-    pool_per_position,
+    tie_break_step,
 )
 from fpl_intel.transform.gold.schemas import LINEUP, PLAN_MOVES, PLANS
 
@@ -365,7 +369,7 @@ def test_infeasible_raises_optimise_error():
         run(clubs={3: 20, 4: 20, 5: 20, 6: 20})
 
 
-# ---------------------------------------------------------------- pool size and tie-break
+# ---------------------------------------------------------------- pool and tie-break
 
 
 def random_world(seed: int, n_per_pos: dict[str, int], gws, n_clubs: int = 20):
@@ -387,24 +391,149 @@ def random_world(seed: int, n_per_pos: dict[str, int], gws, n_clubs: int = 20):
     return cands, rows, sell
 
 
-def test_pool_bounds_the_total_tie_break_below_contract_limit():
-    n = pool_per_position(RULES)
-    assert n * SR.size * TIE_BREAK < MAX_PERTURBATION <= (n + 1) * SR.size * TIE_BREAK
-    cands, rows, sell = random_world(3, {"GKP": 80, "DEF": 250, "MID": 250, "FWD": 120}, [1])
-    squad, prices = squad_df(sell=sell), prices_df(cands)
-    players = _players(squad, prices, SR)
-    total = {r[0]: r[2] for r in rows}
-    pool = candidate_pool(players, total, SR, n)
+def fodder_world(seed: int, n: int, gws, n_clubs: int = 20):
+    """Seeded FPL-like market: price follows quality, xpts = quality x club fixture factor per
+    GW, and a quarter of the players are cheap non-playing fodder (£4.0-4.5m, 0 xpts)."""
+    rng = np.random.default_rng(seed)
+    share = {"GKP": 0.1, "DEF": 0.35, "MID": 0.38, "FWD": 0.17}
+    fixture = {(c, g): float(rng.uniform(0.6, 1.4)) for c in range(1, n_clubs + 1) for g in gws}
+    cands, rows, pid = [], [], 101
+    for pos, s in share.items():
+        for _ in range(int(n * s)):
+            club = int(rng.integers(1, n_clubs + 1))
+            if rng.random() < 0.25:
+                cands.append((pid, pos, club, int(rng.choice([40, 45]))))
+                rows += [(pid, g, 0.0) for g in gws]
+            else:
+                q = float(rng.gamma(3.0, 1.0))
+                cands.append((pid, pos, club, int(min(130, 40 + round(8 * q)))))
+                rows += [(pid, g, round(q * fixture[club, g], 2)) for g in gws]
+            pid += 1
+    sell = {i: int(rng.integers(40, 80)) for i in range(1, 16)}
+    rows += [(p, g, float(rng.uniform(1.0, 5.0))) for p in range(1, 16) for g in gws]
+    return cands, rows, sell
+
+
+def pool_vs_full(monkeypatch, cands, rows, gws, **kw) -> tuple[float, float, int]:
+    """p1 objective on the candidate pool and on the full market, both with the tie-break off
+    (contract objective, no perturbation), plus the pool size."""
+    monkeypatch.setattr(transfers, "tie_break_step", lambda *a: 0.0)
+    sizes = []
+    real_pool = transfers.candidate_pool
+
+    def counting_pool(*a):
+        sizes.append(len(real_pool(*a)))
+        return real_pool(*a)
+
+    monkeypatch.setattr(transfers, "candidate_pool", counting_pool)
+    pooled = plan_rows(run(cands=cands, xp_rows=rows, gws=gws, **kw), "p1")
+    monkeypatch.setattr(transfers, "candidate_pool", lambda players, *a: sorted(players))
+    full = plan_rows(run(cands=cands, xp_rows=rows, gws=gws, **kw), "p1")
+    assert set(pooled["solver_status"]) == set(full["solver_status"]) == {"optimal"}
+    return pooled["objective"][0], full["objective"][0], sizes[0]
+
+
+def test_pool_keeps_tied_cheap_players_up_to_the_club_bound():
+    need = dominators_needed(SR, "DEF")
+    assert need == SR.positions["DEF"] + (SR.size - 1) // SR.max_per_club
+    squad = squad_df()
+    xp = {(i, 1): 0.0 for i in range(101, 113)}
+    # 12 identical £4.0m DEFs on 12 clubs: the `need` lowest ids survive
+    prices = prices_df([(100 + k, "DEF", 40 + k, 40) for k in range(1, 13)])
+    pool = candidate_pool(_players(squad, prices, SR), xp, [1], SR)
     assert set(range(1, 16)) <= set(pool)
+    assert sorted(set(pool) - set(range(1, 16))) == list(range(101, 101 + need))
+    # the same 12 on two clubs: no club-diverse set of dominators, all survive
+    prices = prices_df([(100 + k, "DEF", 40 + k % 2, 40) for k in range(1, 13)])
+    pool = candidate_pool(_players(squad, prices, SR), xp, [1], SR)
+    assert sorted(set(pool) - set(range(1, 16))) == list(range(101, 113))
+
+
+def test_pool_dominance_is_per_gw_and_price_aware():
+    # 101..109 (9 clubs, £5.0m) score 5 + 5. 110 scores 9 + 0 (higher total? no: 9 < 10, but
+    # better in GW1) and survives; 111 scores 4 + 4 and is dropped; 112 is as good but cheaper
+    # (£4.5m) and survives; 113 is better in both GWs and dearer and survives.
+    cands = [(100 + k, "MID", 40 + k, 50) for k in range(1, 10)]
+    cands += [(110, "MID", 60, 50), (111, "MID", 61, 50), (112, "MID", 62, 45),
+              (113, "MID", 63, 60)]  # fmt: skip
+    xp = {(i, g): 5.0 for i in range(101, 110) for g in (1, 2)}
+    xp |= {(110, 1): 9.0, (110, 2): 0.0, (111, 1): 4.0, (111, 2): 4.0}
+    xp |= {(112, 1): 4.0, (112, 2): 4.0, (113, 1): 6.0, (113, 2): 6.0}
+    players = _players(squad_df(), prices_df(cands), SR)
+    pool = set(candidate_pool(players, xp, [1, 2], SR))
+    assert set(range(101, 111)) | {112, 113} <= pool and 111 not in pool
+    # with GW2 alone 110 is dominated (0 < 5) and goes too
+    assert 110 not in candidate_pool(players, xp, [2], SR)
+
+
+def test_tie_break_step_bounds_the_total_perturbation_at_pool_size():
+    cands, rows, sell = random_world(3, {"GKP": 80, "DEF": 250, "MID": 250, "FWD": 120}, [1, 2])
+    players = _players(squad_df(sell=sell), prices_df(cands), SR)
+    pool = candidate_pool(players, horizon_xpts(xp_df(rows), [1, 2]), [1, 2], SR)
+    assert set(range(1, 16)) <= set(pool) and len(pool) > 4 * 66  # the old cap is gone
+    step = tie_break_step(pool, players, SR)
+    assert 0 < step < TIE_BREAK
     ranks = _tie_ranks(pool, players)
-    worst = 0.0
+    worst = 0.0  # the worst squad: the highest ranks of every position, held every GW
     for pos, quota in SR.positions.items():
         ids = [i for i in pool if players[i].position == pos]
-        assert len(ids) <= n
-        worst += TIE_BREAK * sum(sorted((ranks[i] for i in ids), reverse=True)[:quota])
+        worst += step * sum(sorted((ranks[i] for i in ids), reverse=True)[:quota])
     assert worst < MAX_PERTURBATION
     # owned players rank first in their position
     assert all(ranks[i] <= SR.positions[players[i].position] for i in range(1, 16))
+    small = candidate_pool(players, {}, [1], SR)  # all candidates tie at 0: few survive
+    assert tie_break_step(small, players, SR) == TIE_BREAK
+
+
+def test_three_tied_cheap_defenders_fund_the_upgrade():
+    """Hand-solved: MID 500 (£8.0m, 20 xpts) is affordable only by selling MID 12 (£5.0m) and
+    three £5.0m DEFs for three of six identical £4.0m DEFs (0 xpts; 101-104 club 30, 105-106
+    club 31). 70 DEFs at £4.5m score 3.5 but free only 5 each: with 4 transfers they cannot
+    fund him. XI after: GK 4 + DEF 4, 4, 0 + MID 4 x 4 + 20 + FWD 6, 4 + captain 20 = 78."""
+    cands = [(100 + k, "DEF", 30 if k <= 4 else 31, 40) for k in range(1, 7)]
+    cands += [(200 + k, "DEF", 40 + k, 45) for k in range(70)] + [(500, "MID", 32, 80)]
+    rows = base_rows([1]) + [(c[0], 1, 0.0) for c in cands[:6]]
+    rows += [(200 + k, 1, 3.5) for k in range(70)] + [(500, 1, 20.0)]
+    res = run(cands=cands, xp_rows=rows, ft=4, max_transfers_per_gw=4)
+    assert p1_moves(res) == ([101, 102, 103, 500], [5, 6, 7, 12])
+    r = plan_rows(res, "p1").row(0, named=True)
+    assert r["xi_xpts"] == pytest.approx(78.0) and r["bank_after"] == 0 and r["hit_cost"] == 0
+
+
+@pytest.mark.slow
+def test_qa_adversarial_market_pool_matches_full_market(monkeypatch):
+    """QA's T3a block: owned non-DEFs sell at £4.0m, owned DEFs at £5.0m (2 xpts); 12 DEFs at
+    £4.0m with 0 xpts, 200 DEFs at £4.5-6.0m with 2.5-4 xpts, a £7.0m MID worth 12 xpts a GW;
+    horizon 4, bank 0, FT 2. The old pool kept one £4.0m DEF and lost 1.50 pts (220.82 vs
+    222.31)."""
+    gws = [1, 2, 3, 4]
+    rng = np.random.default_rng(0)
+    sell = {i: 40 for i in range(1, 16)} | {i: 50 for i in range(3, 8)}
+    cands = [(100 + k, "DEF", 16 + k % 4, 40) for k in range(1, 13)]
+    cands += [(200 + k, "DEF", int(rng.integers(1, 21)), int(rng.integers(45, 61)))
+              for k in range(200)]  # fmt: skip
+    cands += [(500, "MID", 20, 70)]
+    rows = base_rows(gws, {(i, g): 2.0 for i in range(3, 8) for g in gws})
+    rows += [(c[0], g, 0.0) for c in cands[:12] for g in gws]
+    rows += [(c[0], g, float(rng.uniform(2.5, 4.0))) for c in cands[12:212] for g in gws]
+    rows += [(500, g, 12.0) for g in gws]
+    pooled, full, size = pool_vs_full(
+        monkeypatch, cands, rows, gws, bank=0, ft=2, sell=sell, owned_cost=sell
+    )
+    print(f"adversarial: pool {size} players, objective {pooled:.4f} vs full {full:.4f}")
+    assert pooled == pytest.approx(full, abs=1e-6)
+    assert pooled > 220.82  # the old pool's optimum
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("seed", "n", "horizon"), [(1, 300, 4), (2, 500, 3), (3, 700, 3)])
+def test_pool_matches_full_market_on_random_markets(monkeypatch, seed, n, horizon):
+    gws = list(range(1, horizon + 1))
+    cands, rows, sell = fodder_world(seed, n, gws)
+    pooled, full, size = pool_vs_full(monkeypatch, cands, rows, gws, bank=5, ft=2, sell=sell)
+    print(f"seed {seed}: {n} + 15 players, pool {size}, {pooled:.4f} vs {full:.4f}")
+    assert size < n + 15
+    assert pooled == pytest.approx(full, abs=1e-6)
 
 
 def test_invariants_on_a_random_market():
@@ -424,4 +553,5 @@ def test_full_pool_700_players_six_gws():
     p1 = plan_rows(res, "p1")
     print(f"700 players, 6 GWs: {elapsed:.1f} s, {p1['solver_status'][0]}, {p1['n_transfers']}")
     assert elapsed < 2 * float(PARAMS["optimise"]["time_limit_s"])
-    assert set(plan_rows(res, "p1")["solver_status"]) <= {"optimal", "time_limit"}
+    assert set(p1["solver_status"]) == {"optimal"}
+    assert p1["solver_gap"].to_list() == [0.0] * len(gws)
