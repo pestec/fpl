@@ -30,10 +30,10 @@ setup:
 	uv sync
 
 test:
-	uv run pytest -q
+	uv run pytest -q -n auto
 
 test-fast:
-	uv run pytest -m "not slow" -x -q
+	uv run pytest -m "not slow" -x -q -n auto
 
 lint:
 	uv run ruff check .
