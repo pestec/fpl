@@ -17,6 +17,23 @@ Template:
 
 ---
 
+## 2026-12-10 — Phase 3 — R1 merged (RB-002 step 1: bonus scale sweep)
+- Branch `worktree-agent-a1d890aee13d07169` (a5a783d; quant-researcher hit the turn limit right after
+  committing) → main ab7c778; worktree and branch removed. qa-reviewer PASS, every headline number
+  reproduced on live silver (built 2026-12-10T16:05:25Z).
+- Result `docs/research/results/RB-002.md`, GW6–14 (9 GWs): **scale 1 stays the champion** (confirms ADR
+  0002). Bias `all`/`60+`: scale 1 −0.434/−0.839, 0.5 −0.525/−0.953, 0 −0.616/−1.067 (|bias| worse,
+  significant). 60+ sq err: bonus0 +0.126 [+0.028, +0.229]. Top-20: bonus05 −0.117 [−0.250, +0.006],
+  bonus0 −0.167 [−0.383, +0.067] (significant only on GW6–12: −0.293). bonus05 wins sq err on
+  `projected`/`all` only. Finding for step 2: the per-player bonus/90 has the right mean but too much
+  spread (top decile 0.89 predicted vs 0.42 actual) → challenger: shrink toward a positional prior.
+- Evidence: main after merge **826 passed, 1 skipped, 1 xfailed; lint green**.
+- Follow-ups (minor): label the "19 % under 450 min" / "1,505 zero-bonus" figures as ad hoc (not
+  produced by `bonus_sweep`); `bonus_deciles` ties in deciles 1–5; optional `make bonus-sweep`.
+- **P0 reconciliation:** P0 conflicts in `holdout.py` and `Makefile`. Its finisher keeps the union of
+  VARIANTS (`champion, v0, v1, bonus1, bonus05, bonus0, bonus025, denom_pa`), P0's `profile=None`,
+  P0's repro help text and R1's holdout line.
+
 ## 2026-12-10 — Phase 3 — T8a merged (report renderer)
 - Branch `worktree-agent-a186e004c339d1387` (1bde289) → main 6d37572; worktree and branch removed.
 - Agent(s): frontend-engineer; qa-reviewer PASS.
