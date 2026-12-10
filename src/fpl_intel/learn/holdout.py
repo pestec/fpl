@@ -48,8 +48,9 @@ Metrics (per variant, overall and per GW)
 -----------------------------------------
 MAE, RMSE, bias (mean pred - actual), calibration slope and intercept (OLS actual ~ predicted),
 and ``top{k}_actual``: mean actual points of the k highest-xpts projected players per GW. Paired
-bootstrap vs ``champion`` (seeded, `n_boot` resamples, 90 % CI): per player-GW absolute and squared
-error differences, variant - champion (negative = variant better), resampled by player-GW and by
+bootstrap vs the baseline (``champion`` unless ``--baseline``; seeded, `n_boot` resamples,
+90 % CI): per player-GW absolute and squared error differences, variant - baseline (negative =
+variant better), resampled by player-GW and by
 GW block; and the per-GW ``top{k}_actual`` difference (positive = variant better) by GW block.
 MAE is minimised by the median, and points are right-skewed, so a uniformly lower prediction can
 lower MAE while raising |bias| and RMSE: read ``abs_err`` together with ``sq_err`` and bias.
@@ -57,7 +58,7 @@ lower MAE while raising |bias| and RMSE: read ``abs_err`` together with ``sq_err
 CLI::
 
     python -m fpl_intel.learn.holdout [--silver PATH] [--from 6] [--to 12] [--seed S]
-        [--boot N] [--sims N] [--out FILE]
+        [--boot N] [--sims N] [--out FILE] [--variants a,b,...] [--baseline NAME]
 """
 
 from __future__ import annotations
@@ -95,13 +96,16 @@ CI_LEVEL = 0.90
 CHAMPION = "champion"
 
 # name -> (existing-key params override, share denominator or None for the params value)
-# The champion is `config/params.yaml` as it stands (params version 1 since T6b: bonus.scale 0,
-# share_denominator team_strength); `v0` is the previous champion (version 0) for comparison.
+# The champion is `config/params.yaml` as it stands; `v0` is params version 0 for comparison.
+# The `bonus*` arms fix `bonus.scale` explicitly, so RB-002 compares them against any champion
+# (`--baseline bonus1`) whatever the params value is.
 VARIANTS: dict[str, tuple[dict[str, Any], str | None]] = {
     "champion": ({}, None),
     "v0": ({"bonus.scale": 1.0}, "player_attack"),
     "bonus1": ({"bonus.scale": 1.0}, None),
+    "bonus05": ({"bonus.scale": 0.5}, None),  # RB-002 step 1 arm
     "bonus025": ({"bonus.scale": 0.25}, None),
+    "bonus0": ({"bonus.scale": 0.0}, None),  # RB-002 step 1 arm
     "denom_pa": ({}, "player_attack"),
 }
 
@@ -110,6 +114,7 @@ FIXTURE_COLS = ("fixture_id", "code", "gw", "kickoff_time", "team_h", "team_a")
 GAMEWEEK_COLS = ("gw", "deadline_time")
 SNAPSHOT_GAP = timedelta(seconds=1)
 METRIC_COLS = ("n", "mae", "rmse", "bias", "cal_slope", "cal_intercept")
+ROW_COLS = ("variant", "player_id", "gw", "pred", "actual", "minutes", "pred_bonus", "actual_bonus")
 
 
 class LeakageError(RuntimeError):
@@ -244,25 +249,48 @@ def predicted_points(frame: pl.DataFrame, gw: int) -> pl.DataFrame:
     )
 
 
+def bonus_points(frame: pl.DataFrame, player_gw: pl.DataFrame, gw: int) -> pl.DataFrame:
+    """`player_id, pred_bonus, actual_bonus` in GW `gw` (doubles summed): the projection's
+    `pts_bonus` and silver `player_gw.bonus` of finished matches (null if he has no such row)."""
+    pred = (
+        frame.filter(pl.col("gw") == gw)
+        .group_by(pl.col("player_id").cast(pl.Int32))
+        .agg(pl.col("pts_bonus").sum().alias("pred_bonus"))
+    )
+    act = (
+        player_gw.filter((pl.col("gw") == gw) & pl.col("fixture_finished"))
+        .group_by(pl.col("player_id").cast(pl.Int32))
+        .agg(pl.col("bonus").sum().cast(pl.Float64).alias("actual_bonus"))
+    )
+    return pred.join(act, on="player_id", how="left")
+
+
 def gw_rows(
     silver: Mapping[str, pl.DataFrame],
     params: Mapping[str, Any],
     rules: Mapping[str, Any],
     gw: int,
 ) -> pl.DataFrame:
-    """`player_id, gw, pred, actual, minutes` for every projected player in GW `gw`, from a
-    projection with as_of = gw - 1 on the cut silver (actual 0 / minutes 0 if he did not play)."""
+    """`player_id, gw, pred, actual, minutes, pred_bonus, actual_bonus` for every projected
+    player in GW `gw`, from a projection with as_of = gw - 1 on the cut silver (actuals 0 /
+    minutes 0 if he did not play)."""
     as_of = gw - 1
     cut = cut_silver(silver, as_of)
     check_cut(cut, as_of)
     res = player_points.projections(cut, as_of, gw, gw, params=params, rules=rules)
     pred = predicted_points(res.frame, gw)
     act = actual_points(silver["player_gw"], gw)
+    bonus = bonus_points(res.frame, silver["player_gw"], gw)
     return (
         pred.join(act, on="player_id", how="left")
-        .with_columns(pl.col("actual").fill_null(0.0), pl.col("minutes").fill_null(0))
+        .join(bonus, on="player_id", how="left")
+        .with_columns(
+            pl.col("actual").fill_null(0.0),
+            pl.col("minutes").fill_null(0),
+            pl.col("actual_bonus").fill_null(0.0),
+        )
         .with_columns(pl.lit(gw, dtype=pl.Int32).alias("gw"))
-        .select("player_id", "gw", "pred", "actual", "minutes")
+        .select(ROW_COLS[1:])
         .sort("player_id")
     )
 
@@ -346,10 +374,10 @@ def paired_bootstrap(
 
 @dataclass(frozen=True)
 class HoldoutResult:
-    rows: pl.DataFrame  # variant, player_id, gw, pred, actual, minutes (every projected player)
+    rows: pl.DataFrame  # ROW_COLS (every projected player)
     overall: pl.DataFrame  # variant, subset, METRIC_COLS, top_k_actual
     per_gw: pl.DataFrame  # variant, subset, gw, METRIC_COLS
-    bootstrap: pl.DataFrame  # variant, subset, metric, method, mean, lo, hi (variant - champion)
+    bootstrap: pl.DataFrame  # variant, subset, metric, method, mean, lo, hi (variant - baseline)
     reference: pl.DataFrame  # variant, ref_player_mae_pct, within_5pct, n_players
     unprojected: int  # appearances with no projection (not scored)
     seconds: float
@@ -387,14 +415,19 @@ def holdout(
     n_boot: int = DEFAULT_BOOT,
     top_k: int = DEFAULT_TOP_K,
     reference_sims: int | None = DEFAULT_N_SIMS,
+    baseline: str = CHAMPION,
 ) -> HoldoutResult:
-    """Run every variant on every GW in `gws` (as_of = gw - 1). `reference_sims=None` skips the
-    GW13 reference check."""
+    """Run every variant on every GW in `gws` (as_of = gw - 1). The paired bootstrap compares
+    each variant with `baseline` (one of `variants`). `reference_sims=None` skips the GW13
+    reference check."""
     started = time.perf_counter()
     params = load_params() if params is None else params
     rules = load_rules() if rules is None else rules
-    if CHAMPION not in variants:
-        raise ValueError(f"variants must include '{CHAMPION}' (the bootstrap baseline)")
+    unknown = sorted(set(variants) - set(VARIANTS))
+    if unknown:
+        raise ValueError(f"unknown variant(s) {unknown}; known: {sorted(VARIANTS)}")
+    if baseline not in variants:
+        raise ValueError(f"variants must include '{baseline}' (the bootstrap baseline)")
     long_play = int(rules["scoring_thresholds"]["long_play_minutes"])
 
     frames = []
@@ -404,7 +437,7 @@ def holdout(
             frames.append(
                 gw_rows(silver, vp, rules, gw).with_columns(pl.lit(name).alias("variant"))
             )
-    rows = pl.concat(frames).select("variant", "player_id", "gw", "pred", "actual", "minutes")
+    rows = pl.concat(frames).select(ROW_COLS)
 
     overall, per_gw, boot = [], [], []
     for name in variants:
@@ -422,9 +455,9 @@ def holdout(
                         **metrics(g["pred"].to_numpy(), g["actual"].to_numpy()),
                     }
                 )
-    champ = rows.filter(pl.col("variant") == CHAMPION)
+    champ = rows.filter(pl.col("variant") == baseline)
     for name in variants:
-        if name == CHAMPION:
+        if name == baseline:
             continue
         pair = champ.join(
             rows.filter(pl.col("variant") == name).select("player_id", "gw", "pred"),
@@ -440,7 +473,7 @@ def holdout(
                     boot.append(
                         {"variant": name, "subset": subset, "metric": metric, "method": method} | ci
                     )
-        # decision quality: per-GW top-k actual, variant - champion (positive = variant better)
+        # decision quality: per-GW top-k actual, variant - baseline (positive = variant better)
         tk = top_k_by_gw(rows.filter(pl.col("variant") == name), top_k).join(
             top_k_by_gw(champ, top_k), on="gw", suffix="_c"
         )
@@ -474,7 +507,9 @@ def holdout(
 # --- report ----------------------------------------------------------------------------------
 
 
-def format_result(res: HoldoutResult, gws: Sequence[int], seed: int, n_boot: int) -> str:
+def format_result(
+    res: HoldoutResult, gws: Sequence[int], seed: int, n_boot: int, baseline: str = CHAMPION
+) -> str:
     out = [
         f"Hold-out GW{gws[0]}-{gws[-1]} (as_of = GW-1), seed {seed}, {n_boot} bootstrap resamples, "
         f"{int(100 * CI_LEVEL)} % CI; {res.unprojected} appearance(s) without a projection "
@@ -486,8 +521,8 @@ def format_result(res: HoldoutResult, gws: Sequence[int], seed: int, n_boot: int
         out.append(str(res.overall))
         out += [
             "",
-            "Paired bootstrap vs champion, variant - champion (errors: negative = variant "
-            "better; top-k: positive = variant better):",
+            f"Paired bootstrap vs {baseline}, variant - {baseline} (errors: negative = "
+            "variant better; top-k: positive = variant better):",
         ]
         out.append(str(res.bootstrap))
         out += ["", "Per GW:"]
@@ -525,7 +560,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--sims", type=int, default=DEFAULT_N_SIMS, help="GW13 reference sims (0: skip)"
     )
     ap.add_argument("--out", type=Path, default=None, help="optional JSON copy of the results")
+    ap.add_argument(
+        "--variants",
+        default=",".join(VARIANTS),
+        help=f"comma-separated subset of {', '.join(VARIANTS)} (default: all)",
+    )
+    ap.add_argument("--baseline", default=CHAMPION, help="bootstrap baseline (one of --variants)")
     args = ap.parse_args(argv)
+    variants = tuple(v.strip() for v in args.variants.split(",") if v.strip())
     gws = list(range(args.gw_from, args.gw_to + 1))
     if not gws or gws[0] < 2:
         raise SystemExit("need 2 <= --from <= --to")
@@ -537,8 +579,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         n_boot=args.boot,
         top_k=args.top_k,
         reference_sims=args.sims or None,
+        variants=variants,
+        baseline=args.baseline,
     )
-    print(format_result(res, gws, args.seed, args.boot))
+    print(format_result(res, gws, args.seed, args.boot, args.baseline))
     if args.out is not None:
         args.out.write_text(json.dumps(to_json(res), indent=2, default=str), encoding="utf-8")
     return 0
