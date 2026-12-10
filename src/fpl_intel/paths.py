@@ -86,3 +86,9 @@ def load_source_settings(source: str = "fpl") -> dict:
     if source not in cfg:
         raise KeyError(f"config/sources.yaml has no section {source!r}")
     return cfg[source]
+
+
+def docs_root() -> Path:
+    """Docs root: `$FPL_DOCS_ROOT` if set, else `<repo>/docs`. Read on every call."""
+    env = os.environ.get("FPL_DOCS_ROOT")
+    return Path(env) if env else REPO_ROOT / "docs"
