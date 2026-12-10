@@ -17,6 +17,14 @@ Template:
 
 ---
 
+## 2026-12-10 — Logging — GW15 re-logged on params v2 (L15b)
+- ops-runner. Projection run `20261210T192414Z-projection-gw15` (created 19:24:14 UTC, complete, params v2,
+  inputs_hash e091b14f…, 5,000 sims, seed 13) and decision run `20261210T192421Z-decision-gw15-t312597`.
+  The v1 runs (18:51) are kept. Old `my_*` tables confirmed gone from silver and DuckDB.
+- 312597 GW15: XI mean 62.46 (v1 54.72); captain Barnes 6.36, vice Haaland 6.32. Bentley 0.00 is correct
+  (third-choice GK, 0 minutes all season, status a, no news). `runs.logged_at` is null on all runs —
+  phase 4 W5 (`gold.predictions`) must set it.
+
 ## 2026-12-10 — Merges: M3, T3b, P0 (params v2); tracker; TS1 started
 - **M3** (`worktree-agent-a181e13d9f354d38c`, ca3ec1d) → 7ca12fd. backend-engineer; QA PASS (same-bronze hashes
   identical for all 11 tables; stale tables dropped). Live silver rebuilt. Contract docs still say
