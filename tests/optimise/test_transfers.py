@@ -21,7 +21,9 @@ from fpl_intel.optimise.transfers import (
     DEFAULT_TOP_PATHS,
     MAX_PERTURBATION,
     TransferPlans,
+    _Path,
     _players,
+    _solve_paths,
     _tie_ranks,
     plan_transfers,
     tie_break_step,
@@ -588,3 +590,54 @@ def test_later_gw_moves_may_be_shared_between_plans():
         for p in ids
     ]
     assert sum(s == {("in", 102), ("out", 15)} for s in gw2) >= 2
+
+
+def test_time_limits_p1_and_later_plans(monkeypatch):
+    import fpl_intel.optimise.transfers as tr
+
+    seen: list[float] = []
+    real = tr.solve
+
+    def spy(prob, limit):
+        seen.append(limit)
+        return real(prob, limit)
+
+    monkeypatch.setattr(tr, "solve", spy)
+    rows = base_rows([1]) + [(101, 1, 9.0), (102, 1, 8.5)]
+    cands = [(101, "MID", 30, 50), (102, "FWD", 31, 50)]
+    limit = float(PARAMS["optimise"]["time_limit_s"])
+    run(cands=cands, xp_rows=rows, top_paths=3)
+    assert seen == [limit] * 3  # no top_paths_time_limit_s key: every solve gets time_limit_s
+    seen.clear()
+    run(cands=cands, xp_rows=rows, top_paths=3, top_paths_time_limit_s=7)
+    assert seen == [limit, 7.0, 7.0]
+
+
+class _FakeModel:
+    """Stands in for the IP: returns canned paths (objective, or an exception) in turn."""
+
+    time_limit_s, extra_time_limit_s = 60.0, 60.0
+
+    def __init__(self, outcomes):
+        self.outcomes, self.cuts = list(outcomes), []
+
+    def solve(self, limit):
+        out = self.outcomes.pop(0)
+        if isinstance(out, Exception):
+            raise out
+        status = "optimal" if out >= 0 else "time_limit"
+        return _Path([[]], [[int(abs(out))]], [[]], status, None, abs(out))
+
+    def cut(self, path, name):
+        self.cuts.append(name)
+
+
+def test_later_plans_ranked_by_objective_and_search_stops_without_a_solution():
+    # p1 first whatever; a time-limited weak p2 (7) is ranked below the later 9 and 8
+    model = _FakeModel([10.0, -7.0, 9.0, 8.0, 5.0])
+    got = [p.objective for p in _solve_paths(model, 5)]
+    assert got == [10.0, 9.0, 8.0, 7.0, 5.0]
+    assert model.cuts == ["cut_p1", "cut_p2", "cut_p3", "cut_p4"]
+    stop = _FakeModel([10.0, 9.0, OptimiseError("infeasible"), 8.0])
+    assert [p.objective for p in _solve_paths(stop, 5)] == [10.0, 9.0]
+    assert [p.objective for p in _solve_paths(_FakeModel([3.0]), 1)] == [3.0]

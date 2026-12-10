@@ -47,9 +47,14 @@ buy/sell binaries, `Σ_{v in S_j} v - Σ_{v in V minus S_j} v <= |S_j| - 1` remo
 set (for an empty `S_j`, a rolled FT, it reads `Σ v >= 1`: every later plan moves in GW+1). So
 `p_k` differs from `p1..p_{k-1}` in its GW+1 in/out set; later GWs may share moves. `hold` is not
 in the cut set. Objectives are non-increasing in k (each solve adds a constraint) up to the
-tie-break perturbation. The search stops early, with fewer plans, when the cut problem is
-infeasible or a solve stops on time without a feasible solution (`OptimiseError` after `p1`);
-`p1` itself still raises. Each solve gets the full `optimise.time_limit_s`.
+tie-break perturbation. Plans are ranked by the solver's objective, descending (stable on the
+order found): with every solve optimal this is the order found; after a `time_limit` solve it
+keeps a weaker incumbent from outranking a better later plan. The GW+1 sets are pairwise
+distinct, so the re-ranked plans still each differ from every earlier one. The search stops
+early, with fewer plans, when the cut problem is infeasible or a solve stops on time without a
+feasible solution (`OptimiseError` after `p1`); `p1` itself still raises. `p1` gets `optimise.time_limit_s`; each later plan gets
+`optimise.top_paths_time_limit_s` (default: `optimise.time_limit_s`). A solve stopped by a wall
+clock limit is labelled `time_limit` and, being timed, may differ between machines.
 
 **Horizon totals (T3b, for the report):** every `plans` row of a plan repeats
 `horizon_net_xpts` (Σ `net_xpts` over the horizon, undiscounted) and `horizon_hits` (Σ
@@ -146,6 +151,7 @@ class _Path:
     sells: list[list[int]]
     status: str
     gap: float | None
+    objective: float = 0.0  # the solver's objective (tie-break included); ranks p2..pK
 
 
 def tie_break_step(ids: Sequence[int], players: Mapping[int, _Player], sr: SquadRules) -> float:
@@ -214,7 +220,8 @@ class _Model:
     pick: list[dict[int, Any]]
     buy: list[dict[int, Any]]
     sell: list[dict[int, Any]]
-    time_limit_s: float
+    time_limit_s: float  # p1
+    extra_time_limit_s: float  # p2..pK
 
     def first_gw_moves(self) -> dict[tuple[str, int], Any]:
         """The GW+1 transfer binaries keyed (direction, player_id), in a fixed order."""
@@ -222,14 +229,15 @@ class _Model:
         out |= {(OUT, i): v for i, v in self.sell[0].items()}
         return out
 
-    def solve(self) -> _Path:
-        res = solve(self.prob, self.time_limit_s)
+    def solve(self, time_limit_s: float) -> _Path:
+        res = solve(self.prob, time_limit_s)
         return _Path(
             squads=[chosen(p) for p in self.pick],
             buys=[chosen(b) for b in self.buy],
             sells=[chosen(s) for s in self.sell],
             status=res.status,
             gap=res.gap,
+            objective=res.objective,
         )
 
     def cut(self, path: _Path, name: str) -> None:
@@ -305,7 +313,9 @@ def _build(
         sell_by_gw.append(sell)
     obj.append(ft_value * ft)
     prob += pulp.lpSum(obj)
-    return _Model(prob, pick_by_gw, buy_by_gw, sell_by_gw, float(opt["time_limit_s"]))
+    limit = float(opt["time_limit_s"])
+    extra = float(opt.get("top_paths_time_limit_s", limit))
+    return _Model(prob, pick_by_gw, buy_by_gw, sell_by_gw, limit, extra)
 
 
 def top_paths(opt: Mapping[str, Any]) -> int:
@@ -318,15 +328,15 @@ def top_paths(opt: Mapping[str, Any]) -> int:
 
 def _solve_paths(model: _Model, n_paths: int) -> list[_Path]:
     """p1 (raises `OptimiseError` if infeasible), then up to `n_paths - 1` cut re-solves; stops
-    at the first cut problem without a feasible solution (module doc)."""
-    paths = [model.solve()]
+    at the first cut problem without a feasible solution. Returned in rank order (module doc)."""
+    paths = [model.solve(model.time_limit_s)]
     while len(paths) < n_paths:
         model.cut(paths[-1], f"cut_p{len(paths)}")
         try:
-            paths.append(model.solve())
+            paths.append(model.solve(model.extra_time_limit_s))
         except OptimiseError:
             break
-    return paths
+    return paths[:1] + sorted(paths[1:], key=lambda p: -p.objective)
 
 
 def _hold_path(owned: Sequence[int], n_gw: int) -> _Path:
