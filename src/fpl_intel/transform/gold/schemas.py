@@ -1,4 +1,4 @@
-"""Gold table specs (gold contract phase 2, sections 2-8) as data, plus the validator.
+"""Gold table specs (gold contracts phase 2 s2-8 and phase 3 s2-7) as data, plus the validator.
 
 One place for columns, dtypes and keys. The validator fails loudly (`GoldValidationError`) on
 missing/extra columns, wrong dtypes, nulls in non-nullable columns, duplicate keys and
@@ -255,9 +255,229 @@ SIM_SQUAD = TableSpec(
     checks=(_ordered("xi_p10 <= xi_p50 <= xi_p90", "xi_p10", "xi_p50", "xi_p90"),),
 )
 
+
+# --- phase 3 (docs/contracts/gold-phase3.md): decision-run tables carry team_id ------------------
+
+CHIPS = ("freehit", "wildcard", "bboost", "3xc")  # == rules.yaml chips.names (checked by a test)
+
+
+def _count(name: str, **kw) -> Col:
+    """Non-negative Int32."""
+    return _c(name, I32, min_value=0, **kw)
+
+
+ENTRY_STATE = TableSpec(
+    "entry_state",
+    (
+        _c("run_id", UTF8),
+        *_ids("team_id", "target_gw"),
+        _c("bank", I32, min_value=0),
+        _c("squad_sell_value", I32, min_value=0),
+        _c("free_transfers", I32, min_value=1),
+        _c("ft_source", UTF8, choices=("derived", "override")),
+        *_ids("picks_gw"),
+        _c("chips_json", UTF8),
+        *_PROV,
+    ),
+    ("run_id", "team_id"),
+)
+
+PLANS = TableSpec(
+    "plans",
+    (
+        _c("run_id", UTF8),
+        *_ids("team_id", "gw"),
+        _c("plan_id", UTF8),
+        _count("plan_rank"),
+        _count("n_transfers"),
+        _count("free_used"),
+        _count("paid_transfers"),
+        _count("hit_cost"),
+        _c("ft_before", I32, min_value=1),
+        _c("ft_after", I32, min_value=1),
+        _c("bank_after", I32, min_value=0),
+        *_floats("xi_xpts", "net_xpts", "objective"),
+        _c("solver_status", UTF8, choices=("optimal", "time_limit")),
+        _c("solver_gap", F64, nullable=True, min_value=0.0),
+        *_PROV,
+    ),
+    ("run_id", "team_id", "plan_id", "gw"),
+    checks=(
+        (
+            "plan_rank == 0 exactly for hold",
+            (pl.col("plan_rank") == 0) == (pl.col("plan_id") == "hold"),
+        ),
+        ("hold has no transfers", (pl.col("plan_id") != "hold") | (pl.col("n_transfers") == 0)),
+    ),
+)
+
+PLAN_MOVES = TableSpec(
+    "plan_moves",
+    (
+        _c("run_id", UTF8),
+        *_ids("team_id", "gw"),
+        _c("plan_id", UTF8),
+        _c("direction", UTF8, choices=("in", "out")),
+        _c("player_id", I32),
+        _c("position", UTF8, choices=POSITIONS),
+        _c("club_id", I32),
+        _c("price", I32, min_value=0),
+        *_PROV,
+    ),
+    ("run_id", "team_id", "plan_id", "gw", "direction", "player_id"),
+    checks=(("hold has no moves", pl.col("plan_id") != "hold"),),
+)
+
+LINEUP = TableSpec(
+    "lineup",
+    (
+        _c("run_id", UTF8),
+        *_ids("team_id"),
+        _c("plan_id", UTF8),
+        _c("gw", I32),
+        _c("player_id", I32),
+        _c("role", UTF8, choices=("xi", "bench")),
+        _c("bench_order", I32, nullable=True),
+        _c("is_captain", BOOL),
+        _c("is_vice", BOOL),
+        _c("xpts", F64),
+        _c("formation", UTF8),
+        *_PROV,
+    ),
+    ("run_id", "team_id", "plan_id", "gw", "player_id"),
+    checks=(
+        ("bench_order in 1..4 or null", pl.col("bench_order").is_between(1, 4)),
+        (
+            "bench_order set exactly for the bench",
+            (pl.col("role") == "bench") == pl.col("bench_order").is_not_null(),
+        ),
+        ("captain and vice are different players", ~(pl.col("is_captain") & pl.col("is_vice"))),
+        (
+            "captain and vice play in the XI",
+            (pl.col("role") == "xi") | ~(pl.col("is_captain") | pl.col("is_vice")),
+        ),
+    ),
+)
+
+CAPTAIN = TableSpec(
+    "captain",
+    (
+        _c("run_id", UTF8),
+        *_ids("team_id"),
+        _c("plan_id", UTF8),
+        _c("player_id", I32),
+        _c("rank", I32, min_value=1),
+        _c("mean", F64),
+        _c("haul_pct", F64, prob=True),
+        _c("blank_pct", F64, prob=True),
+        _c("p10", F64),
+        _c("p90", F64),
+        _c("pick_safe", BOOL),
+        _c("pick_balanced", BOOL),
+        _c("pick_bold", BOOL),
+        *_PROV,
+    ),
+    ("run_id", "team_id", "plan_id", "player_id"),
+    checks=(_ordered("p10 <= p90", "p10", "p90"),),
+)
+
+CHIP_VALUES = TableSpec(
+    "chip_values",
+    (
+        _c("run_id", UTF8),
+        _c("team_id", I32),
+        _c("chip", UTF8, choices=CHIPS),
+        _c("gw", I32),
+        _c("available", BOOL),
+        _c("expires_after_gw", I32, nullable=True),
+        *_floats("baseline_xpts", "chip_xpts", "gain_xpts"),
+        _c("recommend", UTF8, choices=("play", "hold", "unavailable")),
+        *_PROV,
+    ),
+    ("run_id", "team_id", "chip", "gw"),
+    checks=(
+        (
+            "gain_xpts == chip_xpts - baseline_xpts",
+            (pl.col("gain_xpts") - (pl.col("chip_xpts") - pl.col("baseline_xpts"))).abs() < 1e-6,
+        ),
+        (
+            "unavailable exactly when not available",
+            pl.col("available") == (pl.col("recommend") != "unavailable"),
+        ),
+        (
+            "play only with a positive gain",
+            (pl.col("recommend") != "play") | (pl.col("gain_xpts") > 0),
+        ),
+    ),
+)
+
+# projection-run tables (team-agnostic): contract s7
+TEMPLATE = TableSpec(
+    "template",
+    (
+        _c("run_id", UTF8),
+        _c("player_id", I32),
+        _count("n_entries"),
+        _c("owned_pct", F64, prob=True),
+        _c("captain_pct", F64, prob=True),
+        _c("eo", F64, min_value=0.0),  # sum(multiplier) / n_entries: can exceed 1
+        _c("moves_in_3gw", I32),
+        _c("moves_out_3gw", I32),
+        *_PROV,
+    ),
+    ("run_id", "player_id"),
+    checks=(("captain_pct <= owned_pct", pl.col("captain_pct") <= pl.col("owned_pct") + 1e-9),),
+)
+
+CARD_RISK = TableSpec(
+    "card_risk",
+    (
+        _c("run_id", UTF8),
+        _c("player_id", I32),
+        _count("yellow_cards_season"),
+        _count("club_games_played"),
+        _count("threshold"),
+        _count("deadline_game"),
+        _count("yellows_to_ban"),
+        _c("p_ban_next_gw", F64, prob=True),
+        _c("banned_next_gw", BOOL),
+        *_PROV,
+    ),
+    ("run_id", "player_id"),
+)
+
+PRICE_WATCH = TableSpec(
+    "price_watch",
+    (
+        _c("run_id", UTF8),
+        _c("player_id", I32),
+        _c("now_cost", I32, min_value=1),
+        _c("cost_change_event", I32),
+        _c("net_transfers_event", I64),
+        _c("net_transfer_ratio", F64),
+        _c("rank_rise", I32, min_value=1),
+        _c("rank_fall", I32, min_value=1),
+        *_PROV,
+    ),
+    ("run_id", "player_id"),
+)
+
+PHASE3_TABLES = (
+    ENTRY_STATE, PLANS, PLAN_MOVES, LINEUP, CAPTAIN, CHIP_VALUES, TEMPLATE, CARD_RISK, PRICE_WATCH,
+)  # fmt: skip
+
 # Tables a run may write with RunContext.write (gold.runs is written by the run itself).
 GOLD_TABLES: dict[str, TableSpec] = {
-    s.name: s for s in (TEAM_STRENGTH, FIXTURE_RATES, PROJECTIONS, SIM_PLAYER, SIM_HIST, SIM_SQUAD)
+    s.name: s
+    for s in (
+        TEAM_STRENGTH,
+        FIXTURE_RATES,
+        PROJECTIONS,
+        SIM_PLAYER,
+        SIM_HIST,
+        SIM_SQUAD,
+        *PHASE3_TABLES,
+    )
 }
 ALL_TABLES: dict[str, TableSpec] = {"runs": RUNS, **GOLD_TABLES}
 
@@ -269,6 +489,16 @@ MODEL_MODULE = {
     "sim_player": "sim",
     "sim_hist": "sim",
     "sim_squad": "sim",
+    # phase 3: the decision-run steps and analysis tables register these module versions (T6/T7)
+    "entry_state": "entry_state",
+    "plans": "optimise",
+    "plan_moves": "optimise",
+    "lineup": "optimise",
+    "captain": "optimise",
+    "chip_values": "optimise",
+    "template": "analysis",
+    "card_risk": "analysis",
+    "price_watch": "analysis",
 }
 
 

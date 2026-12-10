@@ -19,3 +19,9 @@ risk_appetite: balanced
 sim:
   n_sims: 5000
   seed: 13
+
+# Manual free-transfer count for one team and one gameweek, for top-ups FPL grants that the API
+# history does not show. Applied only when `gw` equals the target gameweek of the run; a stale
+# entry does nothing and logs a warning. Example:
+#   free_transfers_override: {312597: {gw: 16, ft: 5}}
+free_transfers_override: {}

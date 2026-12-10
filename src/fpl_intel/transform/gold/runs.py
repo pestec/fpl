@@ -41,7 +41,15 @@ LAST_GW = 38
 CAPTAIN_BASIS = "player"  # owner Q2
 AVAILABILITY_NOTES = ("after_deadline",)
 # Tables with one set of rows per FPL entry (decision runs): `read_gold` needs a team for them.
-PER_TEAM_TABLES = ("sim_squad",)
+PER_TEAM_TABLES = (
+    "sim_squad",
+    "entry_state",
+    "plans",
+    "plan_moves",
+    "lineup",
+    "captain",
+    "chip_values",
+)
 # Tables fed by both run kinds (player rows from projection runs, squad rows from decision runs).
 MIXED_TABLES = ("sim_hist",)
 
