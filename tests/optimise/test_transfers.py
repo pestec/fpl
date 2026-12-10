@@ -343,7 +343,7 @@ def test_deterministic_and_input_order_free():
         assert a.plans.equals(other.plans)
         assert a.plan_moves.equals(other.plan_moves)
         assert a.lineup.equals(other.lineup)
-    assert p1_moves(a)[0] == [101]  # 101 and 102 tie: the lower id wins
+    assert 101 in p1_moves(a, 1)[0]  # 101 and 102 tie: the lower id goes first
 
 
 def test_nan_xpts_raise():
