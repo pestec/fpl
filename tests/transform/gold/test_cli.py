@@ -8,7 +8,7 @@ import pytest
 from fpl_intel.transform.gold import GoldError, cli, read_gold, read_runs, registry
 from tests.transform.gold.conftest import projections_frame, team_strength_frame
 
-STEPS = ("project", "sim_players", "sim_squad")
+STEPS = ("project", "sim_players", "analysis", "sim_squad")
 
 
 @pytest.fixture(autouse=True)
@@ -35,11 +35,17 @@ def register_all(log: list | None = None) -> None:
     registry.register("sim_players", sim_players, {"sim": "s-1"})
     registry.register("sim_squad", sim_squad, {"sim": "s-2"})
 
+    def analysis(run) -> None:
+        log.append(("analysis", run.run_id))
+
+    registry.register("analysis", analysis, {"analysis": "a-1"})
+
 
 def test_registry_targets_are_the_contract_steps() -> None:
     assert registry.STEP_TARGETS == {
         "project": ("fpl_intel.models.pipeline", "project"),
         "sim_players": ("fpl_intel.sim.pipeline", "sim_players"),
+        "analysis": ("fpl_intel.analysis.pipeline", "analysis"),
         "sim_squad": ("fpl_intel.sim.pipeline", "sim_squad"),
     }
 
@@ -115,10 +121,16 @@ def test_sim_makes_a_projection_run_with_sims_then_one_decision_run_per_team(sil
     assert dec["team_id"].to_list() == [42, 43]
     assert set(dec["projection_run_id"]) == {proj["run_id"]}
     assert set(dec["n_sims"]) == {5000}
-    assert [e[0] for e in log] == ["project", "sim_players", "sim_squad", "sim_squad"]
-    assert log[0][1] == log[1][1] == proj["run_id"]
+    assert [e[0] for e in log] == [
+        "project",
+        "sim_players",
+        "analysis",
+        "sim_squad",
+        "sim_squad",
+    ]
+    assert log[0][1] == log[1][1] == log[2][1] == proj["run_id"]
     assert log[0][2] == 5000
-    assert [e[2:] for e in log[2:]] == [(42, proj["run_id"]), (43, proj["run_id"])]
+    assert [e[2:] for e in log[3:]] == [(42, proj["run_id"]), (43, proj["run_id"])]
     # model versions of the steps that ran in each run are recorded
     assert '"player_points":"p-1"' in proj["model_versions"]
     assert '"sim":"s-1"' in proj["model_versions"]
