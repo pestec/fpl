@@ -52,9 +52,10 @@ order found): with every solve optimal this is the order found; after a `time_li
 keeps a weaker incumbent from outranking a better later plan. The GW+1 sets are pairwise
 distinct, so the re-ranked plans still each differ from every earlier one. The search stops
 early, with fewer plans, when the cut problem is infeasible or a solve stops on time without a
-feasible solution (`OptimiseError` after `p1`); `p1` itself still raises. `p1` gets `optimise.time_limit_s`; each later plan gets
-`optimise.top_paths_time_limit_s` (default: `optimise.time_limit_s`). A solve stopped by a wall
-clock limit is labelled `time_limit` and, being timed, may differ between machines.
+feasible solution (`OptimiseError` after `p1`); `p1` itself still raises. `p1` gets
+`optimise.time_limit_s`; each later plan gets `optimise.top_paths_time_limit_s` (default:
+`optimise.time_limit_s`). A solve stopped by a wall clock limit is labelled `time_limit` and,
+being timed, may differ between machines.
 
 **Horizon totals (T3b, for the report):** every `plans` row of a plan repeats
 `horizon_net_xpts` (Σ `net_xpts` over the horizon, undiscounted) and `horizon_hits` (Σ
