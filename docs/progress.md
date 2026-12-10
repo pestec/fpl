@@ -17,6 +17,29 @@ Template:
 
 ---
 
+## 2026-12-10 — Phase 2 — GATE ACCEPTED by the owner; Phase 3 starts
+- Owner decisions (relayed via fpl-strategist, recorded in `docs/decisions/open-questions.md`):
+  - **Q-S2 yes → ADR 0001:** gate accepted with the Barnes/Rogers attack-rate misses documented. The
+    strict xfail `test_reference_run_passes_the_gate` stays. The attack-rate question becomes research
+    brief **RB-001** (challenger vs held-out actual points, not vs the chat reference).
+  - **Q-S1 yes → ADR 0002:** live recommendations use **full bonus (`bonus.scale: 1`)**; scale 0 only
+    as the GW13 repro profile (`make repro` + reference test). Delivered as params **v2** through an
+    owner-approved PR (no merge by tech-lead), with a `make holdout` re-run recorded here.
+- Research backlog `docs/research/backlog.md`: dispatch RB-002 step 1 (bonus scale sweep on all
+  finished GWs) first, then RB-001.
+- Housekeeping found at gate acceptance:
+  - **T0 (team id as input) is already complete**: T0a 2be797c, T0c dd3ca3a, T0b df95fd4, all merged
+    in phase 2; its worktree no longer exists. Nothing to resume. Phase 3 builds on the per-team
+    silver/gold keys (decision runs are per `team_id`). M1/M2/M3 (multi-team-plan §13) stay open
+    with the owner; nothing in early phase 3 depends on them.
+  - `.claude/worktrees/agent-ac33ff574b150c91c`: kept (paused D2, uncommitted design files).
+  - `.claude/worktrees/qa-f1`: **not a registered git worktree** (no `.git`; `git worktree list` does
+    not show it). It is a plain copy of the repo from 2026-12-02 18:05 (QA's F1 review scratch), 540 MB,
+    mostly `.venv`; its `data/` holds only `.gitkeep`. No unique work found. Left in place; the owner
+    may delete it (tech-lead does not touch `.claude/`).
+  - Uncommitted `.claude/settings.json` change and `.claude/agents/fpl-strategist.md` are the owner's
+    and were not committed by tech-lead.
+
 ## 2026-12-03 — Phase 2 — GATE reached (stopped for the owner)
 - Main at 0acf467. Gate runs by ops-runner on 39aeb19 (T6c, merged after, changes no model output:
   QA showed `make repro` and `make holdout` identical on main and branch). Logs:
