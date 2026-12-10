@@ -96,7 +96,14 @@ def test_missing_file_is_empty(tmp_path):
 def test_add_item_appends_only_tail(lf_docs):
     before = raw(lf_docs)
     _, sha = read_items(lf_docs)
-    item = add_item(lf_docs, description="Why.\n\nMore.", source="owner", expected_sha256=sha, today=TODAY, **BASE_KW)
+    item = add_item(
+        lf_docs,
+        description="Why.\n\nMore.",
+        source="owner",
+        expected_sha256=sha,
+        today=TODAY,
+        **BASE_KW,
+    )
     assert item.id == "BL-005"  # max + 1, BL-003 was never present
     assert item.status == ItemStatus.PROPOSED and item.added == TODAY
     after = raw(lf_docs)
@@ -128,7 +135,9 @@ def test_add_item_to_file_without_trailing_newline(lf_docs):
 def test_update_item_changes_only_that_block(lf_docs):
     before = lf_text(lf_docs).split("\n")
     _, sha = read_items(lf_docs)
-    item = update_item(lf_docs, "BL-002", expected_sha256=sha, status="planned", phase="4", priority="P1")
+    item = update_item(
+        lf_docs, "BL-002", expected_sha256=sha, status="planned", phase="4", priority="P1"
+    )
     assert (item.status.value, item.phase, item.priority.value) == ("planned", "4", "P1")
     after = lf_text(lf_docs).split("\n")
     assert len(after) == len(before)
@@ -141,7 +150,9 @@ def test_update_item_changes_only_that_block(lf_docs):
 
 def test_update_description_and_title(lf_docs):
     _, sha = read_items(lf_docs)
-    update_item(lf_docs, "BL-001", expected_sha256=sha, description="New text.", title="Renamed item")
+    update_item(
+        lf_docs, "BL-001", expected_sha256=sha, description="New text.", title="Renamed item"
+    )
     items = {i.id: i for i in read_items(lf_docs)[0]}
     assert items["BL-001"].description == "New text."
     assert items["BL-001"].title == "Renamed item"

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import polars as pl
 
-from fpl_intel.backlog.items import read_backlog
+from fpl_intel.backlog.items import read_backlog, read_items, update_item
 from fpl_intel.backlog.model import (
     Board,
     ItemStatus,
@@ -199,3 +199,30 @@ def phase_summary_df(board: Board) -> pl.DataFrame:
             "open_items": pl.Int64,
         },
     )
+
+
+EDITABLE_COLUMNS = ("status", "priority", "phase", "owner")
+
+
+def apply_item_edits(
+    docs_root: Path, original: pl.DataFrame, edited: pl.DataFrame, expected_sha256: str
+) -> list[str]:
+    """Write the changed status/priority/phase/owner cells back, one `update_item` per row.
+
+    Rows are matched on `id`. The first write uses the hash taken when the page loaded; later
+    writes use the hash of our own previous write. Returns the ids updated.
+    """
+    before = {r["id"]: r for r in original.iter_rows(named=True)}
+    sha = expected_sha256
+    updated: list[str] = []
+    for row in edited.iter_rows(named=True):
+        old = before.get(row["id"])
+        if old is None:
+            continue
+        changes = {c: row[c] for c in EDITABLE_COLUMNS if row[c] != old[c]}
+        if not changes:
+            continue
+        update_item(docs_root, row["id"], expected_sha256=sha, **changes)
+        sha = read_items(docs_root)[1]
+        updated.append(row["id"])
+    return updated

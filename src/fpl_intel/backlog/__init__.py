@@ -10,6 +10,7 @@ from fpl_intel.backlog.items import (
     update_item,
 )
 from fpl_intel.backlog.model import (
+    AGENT_ROLES,
     BacklogItem,
     Board,
     ItemStatus,
@@ -37,6 +38,7 @@ from fpl_intel.backlog.summary import (
 )
 
 __all__ = [
+    "AGENT_ROLES",
     "PREAMBLE",
     "BacklogConflictError",
     "BacklogFormatError",
