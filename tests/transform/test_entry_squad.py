@@ -1,7 +1,7 @@
-"""silver.my_squad: sell prices, purchase prices, Free Hit handling, checks. Offline.
+"""silver.entry_squad: sell prices, purchase prices, Free Hit handling, checks. Offline.
 
-`player_gw` is T4's table, so these tests hand-build the part my_squad reads of it (player_id, gw,
-fixture_id, value) from the recorded element-summary `history`.
+`player_gw` is T4's table, so these tests hand-build the part entry_squad reads of it (player_id,
+gw, fixture_id, value) from the recorded element-summary `history`.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from fpl_intel.paths import silver_dir
 from fpl_intel.transform.build import build_silver
 from fpl_intel.transform.context import BuildContext
 from fpl_intel.transform.schemas import SilverValidationError, table_spec, validate
-from fpl_intel.transform.silver import my_squad, players
+from fpl_intel.transform.silver import entry_squad, players
 from fpl_intel.transform.silver._entry import rules
 
 from .bronze_entry import API, load, write_extra_run
@@ -25,7 +25,7 @@ from .bronze_entry import API, load, write_extra_run
 TRANSFERS = "entry/312597/transfers.json"
 HIST = "entry/312597/history.json"
 PICKS13 = "entry/312597/picks/13.json"
-SPEC = table_spec("my_squad", my_squad)
+SPEC = table_spec("entry_squad", entry_squad)
 
 
 def hand_built_player_gw() -> pl.DataFrame:
@@ -53,7 +53,7 @@ def make_ctx(player_gw: pl.DataFrame | None = None) -> BuildContext:
 
 
 def squad(ctx: BuildContext | None = None) -> pl.DataFrame:
-    return my_squad.build(ctx or make_ctx())
+    return entry_squad.build(ctx or make_ctx())
 
 
 def row(df: pl.DataFrame, pid: int) -> dict:
@@ -68,14 +68,14 @@ def row(df: pl.DataFrame, pid: int) -> dict:
 def test_sell_price_table(purchase: int, now: int, expected: int) -> None:
     share = rules()["prices"]["sell_profit_share"]
     assert share == 0.5  # the table below is for half the rise; the code reads it from rules.yaml
-    assert my_squad.sell_price(now, purchase, share) == expected
+    assert entry_squad.sell_price(now, purchase, share) == expected
 
 
 def test_sell_price_share_is_read_from_rules(bronze, monkeypatch) -> None:
     base = squad()
     patched = copy.deepcopy(rules())
     patched["prices"]["sell_profit_share"] = 1.0
-    monkeypatch.setattr(my_squad, "rules", lambda: patched)
+    monkeypatch.setattr(entry_squad, "rules", lambda: patched)
     full = squad()
     gained = base.filter(pl.col("now_cost") > pl.col("purchase_price"))
     assert gained.height > 0  # the recorded squad has risers
@@ -88,7 +88,7 @@ def test_sell_price_share_is_read_from_rules(bronze, monkeypatch) -> None:
 def test_recorded_squad(bronze) -> None:
     df = squad()
     validate(SPEC, df.sort("player_id"), {})
-    assert df.columns == list(my_squad.COLS)
+    assert df.columns == list(entry_squad.COLS)
     assert df.height == 15 and set(df["gw"]) == {13} and set(df["team_id"]) == {312597}
     assert sorted(df["slot"]) == list(range(1, 16))
     assert df.schema["purchase_price"] == pl.Int32 and df.schema["is_captain"] == pl.Boolean
@@ -106,7 +106,7 @@ def test_recorded_squad(bronze) -> None:
         52,
     )
     for r in df.iter_rows(named=True):
-        assert r["sell_price"] == my_squad.sell_price(r["now_cost"], r["purchase_price"], 0.5)
+        assert r["sell_price"] == entry_squad.sell_price(r["now_cost"], r["purchase_price"], 0.5)
 
 
 def test_position_and_club_come_from_players(bronze) -> None:
@@ -352,22 +352,22 @@ def test_picked_player_not_in_players_fails(bronze) -> None:
 # --- dependency guard and build integration -----------------------------------------------
 def test_needs_player_gw_guard(bronze) -> None:
     with pytest.raises(NotImplementedError, match="needs player_gw"):
-        my_squad.build(BuildContext())
+        entry_squad.build(BuildContext())
     ctx = BuildContext()
     ctx.tables["player_gw"] = hand_built_player_gw()
     with pytest.raises(NotImplementedError, match="needs players"):
-        my_squad.build(ctx)
+        entry_squad.build(ctx)
 
 
-def test_full_build_skips_my_squad_while_player_gw_is_a_stub(bronze) -> None:
+def test_full_build_skips_entry_squad_while_player_gw_is_a_stub(bronze) -> None:
     from fpl_intel.transform.build import SILVER_TABLES
 
-    if SILVER_TABLES["player_gw"].COLS:  # T4 merged: the real table is built, so is my_squad
+    if SILVER_TABLES["player_gw"].COLS:  # T4 merged: the real table is built, so is entry_squad
         pytest.skip("player_gw is implemented on this branch")
     prints = build_silver()
-    assert "my_squad" not in prints
-    assert not (silver_dir() / "my_squad.parquet").exists()
-    assert {"my_entry_gw", "top100_picks"} <= set(prints)
+    assert "entry_squad" not in prints
+    assert not (silver_dir() / "entry_squad.parquet").exists()
+    assert {"entry_gw", "top100_picks"} <= set(prints)
 
 
 def test_deterministic(bronze) -> None:
@@ -382,12 +382,12 @@ def test_combined_build_with_real_player_gw(bronze) -> None:
     first = build_silver()
     assert set(first) == {
         "teams", "gameweeks", "players", "fixtures", "prices_daily", "player_gw",
-        "team_gw", "my_entry_gw", "my_squad", "entries", "top100_picks",
+        "team_gw", "entry_gw", "entry_squad", "entries", "top100_picks",
     }  # fmt: skip
     assert {k: (v.rows, v.sha256) for k, v in first.items() if k in CORE_FINGERPRINTS} == (
         CORE_FINGERPRINTS
     )
-    df = pl.read_parquet(silver_dir() / "my_squad.parquet")
+    df = pl.read_parquet(silver_dir() / "entry_squad.parquet")
     assert df.height == 15
     validate(SPEC, df, {})
     r = row(df, 411)
@@ -400,8 +400,8 @@ def test_combined_build_with_real_player_gw(bronze) -> None:
 
 def test_combined_build_value_check(bronze) -> None:
     build_silver()
-    squad_df = pl.read_parquet(silver_dir() / "my_squad.parquet")
-    entry = pl.read_parquet(silver_dir() / "my_entry_gw.parquet").filter(pl.col("gw") == 13)
+    squad_df = pl.read_parquet(silver_dir() / "entry_squad.parquet")
+    entry = pl.read_parquet(silver_dir() / "entry_gw.parquet").filter(pl.col("gw") == 13)
     bank, value = entry["bank"][0], entry["value"][0]
     # reported, not a contract check: on the recorded data FPL's value includes the bank
     assert squad_df["now_cost"].sum() + bank == value == 1029

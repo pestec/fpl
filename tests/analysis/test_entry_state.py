@@ -50,8 +50,8 @@ def run(rows, target, team_cfg=TEAM, started=1):
     return es.entry_state(
         1,
         target,
-        my_entry_gw=hist(rows),
-        my_squad=squad,
+        entry_gw=hist(rows),
+        entry_squad=squad,
         entries=ent,
         rules=RULES,
         team_cfg=team_cfg,
@@ -181,7 +181,7 @@ TRACE_312597 = [
 def built(bronze):  # noqa: F811
     write_team("20261202T080000Z", 99000001)
     build_silver()
-    return pl.read_parquet(silver_dir() / "my_entry_gw.parquet")
+    return pl.read_parquet(silver_dir() / "entry_gw.parquet")
 
 
 def test_team_312597_recorded(built) -> None:

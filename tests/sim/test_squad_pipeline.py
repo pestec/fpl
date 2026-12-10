@@ -92,7 +92,7 @@ def synthetic_inputs() -> tuple[pl.DataFrame, pl.DataFrame, pl.DataFrame]:
     return team_strength_frame(clubs=CLUBS), rates(FIXTURES), projections(rows)
 
 
-def write_my_squad(team_id: int = TEAM) -> None:
+def write_entry_squad(team_id: int = TEAM) -> None:
     n = len(SQUAD)
     pl.DataFrame(
         {
@@ -102,14 +102,14 @@ def write_my_squad(team_id: int = TEAM) -> None:
             "position": [s[1] for s in SQUAD],
             "club_id": pl.Series([s[2] for s in SQUAD], dtype=pl.Int32),
         }
-    ).write_parquet(paths.silver_dir() / "my_squad.parquet")
+    ).write_parquet(paths.silver_dir() / "entry_squad.parquet")
 
 
 @pytest.fixture
 def env(data_dir):
     write_silver_stub()
     write_silver_goals()
-    write_my_squad()
+    write_entry_squad()
     return data_dir
 
 
@@ -251,7 +251,7 @@ def test_decision_run_must_match_the_projection_runs_sims(env) -> None:
 
 def test_missing_squad_fails_loudly(env) -> None:
     proj = projection_run()
-    write_my_squad(team_id=7)
+    write_entry_squad(team_id=7)
     with pytest.raises(GoldError, match="team 42"):
         decision_run(proj)
 

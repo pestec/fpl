@@ -1,4 +1,4 @@
-"""silver.my_squad: the 15-man squad of the latest picks gw with purchase and sell prices.
+"""silver.entry_squad: the 15-man squad of the latest picks gw with purchase and sell prices.
 
 Contract: docs/contracts/silver.md v1.1. The public API does not expose FPL's own selling prices,
 so `sell_price` is derived: `now_cost` if it has not risen above the purchase price, else the
@@ -20,7 +20,7 @@ from fpl_intel.transform.context import BuildContext, extract, read_json
 from fpl_intel.transform.schemas import BOOL, I32, POSITIONS, UTF8, col, fail
 from fpl_intel.transform.silver._entry import req, rules
 
-T = "my_squad"
+T = "entry_squad"
 log = logging.getLogger("fpl_intel.silver")
 FREE_HIT = "freehit"
 
@@ -118,9 +118,9 @@ def _initial_price(player_gw: pl.DataFrame, pid: int, started: int) -> int:
 
 def build(ctx: BuildContext) -> pl.DataFrame:
     if "player_gw" not in ctx.tables:
-        raise NotImplementedError("silver.my_squad needs player_gw")
+        raise NotImplementedError("silver.entry_squad needs player_gw")
     if "players" not in ctx.tables:
-        raise NotImplementedError("silver.my_squad needs players")
+        raise NotImplementedError("silver.entry_squad needs players")
     return pl.concat([_team_squad(ctx, tid) for tid in ctx.team_ids()])
 
 

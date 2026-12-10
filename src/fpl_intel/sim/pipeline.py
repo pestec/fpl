@@ -4,7 +4,7 @@
   `fixture_rates` and `team_strength` and writes `gold.sim_player` and the player/captain rows of
   `gold.sim_hist`.
 - `sim_squad(run)`: decision run (one per FPL entry) linked to a complete projection run. Squad =
-  silver `my_squad` for `run.team_id`; per-player draws are regenerated with
+  silver `entry_squad` for `run.team_id`; per-player draws are regenerated with
   `simulate_players(..., player_ids=squad)` from the projection run's tables and seed. Keyed
   streams make them the very draws behind that run's `gold.sim_player`. Writes `gold.sim_squad`
   (plan `hold`) and the squad rows of `gold.sim_hist` (see `fpl_intel.sim.squad`).
@@ -111,13 +111,13 @@ def sim_players(run: RunContext) -> None:
 
 
 def read_squad(team_id: int) -> pl.DataFrame:
-    """Silver `my_squad` rows of one FPL entry."""
-    path = silver_dir() / "my_squad.parquet"
+    """Silver `entry_squad` rows of one FPL entry."""
+    path = silver_dir() / "entry_squad.parquet"
     if not path.exists():
-        raise GoldError(f"silver my_squad not found: {path} (run `make build` first)")
+        raise GoldError(f"silver entry_squad not found: {path} (run `make build` first)")
     squad = pl.read_parquet(path).filter(pl.col("team_id") == team_id)
     if squad.height == 0:
-        raise GoldError(f"silver my_squad has no squad for team {team_id}")
+        raise GoldError(f"silver entry_squad has no squad for team {team_id}")
     return squad
 
 

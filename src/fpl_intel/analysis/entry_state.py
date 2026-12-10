@@ -1,6 +1,6 @@
 """Entry state for a decision run: bank, squad value, free transfers, chips (gold contract p3 s2).
 
-Pure function of silver `my_entry_gw`, `my_squad`, `entries` plus `rules.yaml` and `team.yaml`.
+Pure function of silver `entry_gw`, `entry_squad`, `entries` plus `rules.yaml` and `team.yaml`.
 Frames are injectable for tests; by default they are read from the silver Parquet files.
 No network, no writes.
 """
@@ -132,8 +132,8 @@ def entry_state(
     team_id: int,
     target_gw: int,
     *,
-    my_entry_gw: pl.DataFrame | None = None,
-    my_squad: pl.DataFrame | None = None,
+    entry_gw: pl.DataFrame | None = None,
+    entry_squad: pl.DataFrame | None = None,
     entries: pl.DataFrame | None = None,
     rules: Mapping[str, Any] | None = None,
     team_cfg: Mapping[str, Any] | None = None,
@@ -141,16 +141,16 @@ def entry_state(
     """One-row `gold.entry_state` frame (no run_id/provenance columns) for a team and target GW."""
     rules = load_rules() if rules is None else rules
     team_cfg = load_team_config() if team_cfg is None else team_cfg
-    hist = (my_entry_gw if my_entry_gw is not None else _read("my_entry_gw")).filter(
+    hist = (entry_gw if entry_gw is not None else _read("entry_gw")).filter(
         pl.col("team_id") == team_id
     )
-    squad = (my_squad if my_squad is not None else _read("my_squad")).filter(
+    squad = (entry_squad if entry_squad is not None else _read("entry_squad")).filter(
         pl.col("team_id") == team_id
     )
     ent = (entries if entries is not None else _read("entries")).filter(
         pl.col("team_id") == team_id
     )
-    for name, df in (("my_entry_gw", hist), ("my_squad", squad), ("entries", ent)):
+    for name, df in (("entry_gw", hist), ("entry_squad", squad), ("entries", ent)):
         if df.height == 0:
             raise EntryStateError(f"silver.{name} has no rows for team {team_id}")
     if target_gw < 2:

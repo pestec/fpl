@@ -25,8 +25,8 @@ EXPECTED_ROWS = {
     "prices_daily": 50,
     "player_gw": 649,
     "team_gw": 240,
-    "my_entry_gw": 13,
-    "my_squad": 15,
+    "entry_gw": 13,
+    "entry_squad": 15,
     "entries": 1,
     "top100_picks": 45,
 }
@@ -102,13 +102,13 @@ def test_phase1_end_to_end(data_dir, monkeypatch) -> None:
 
     players = _read("players")
     player_gw = _read("player_gw")
-    my_squad = _read("my_squad")
+    entry_squad = _read("entry_squad")
     top100 = _read("top100_picks")
     pid = "player_id"
     for name, df in (
         ("players", players),
         ("player_gw", player_gw),
-        ("my_squad", my_squad),
+        ("entry_squad", entry_squad),
         ("top100_picks", top100),
     ):
         assert df[pid].null_count() == 0, name
@@ -116,7 +116,7 @@ def test_phase1_end_to_end(data_dir, monkeypatch) -> None:
     pk = ["player_id", "fixture_id"]
     assert all(c in player_gw.columns for c in pk)
     assert player_gw.select(pk).n_unique() == player_gw.height
-    assert my_squad.height == 15
+    assert entry_squad.height == 15
 
     # 6. recorded row counts
     assert {name: fp.rows for name, fp in first.items()} == EXPECTED_ROWS

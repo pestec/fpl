@@ -22,7 +22,7 @@ What is kept, and why (only the columns the model and the scoring check read):
   (all other player rates are per player).
 - `prices_daily`: only the snapshot the model picks for the target GW
   (`availability.availability_snapshot`), kept players only.
-- `my_squad`: the team's squad (the XI reference).
+- `entry_squad`: the team's squad (the XI reference).
 - `game_config.json`: `game_config.scoring` of the bronze bootstrap silver was built from
   (`teams.bronze_run_ts`), for `scoring.check_game_config`; the points themselves still come from
   `config/rules.yaml`.
@@ -89,7 +89,7 @@ COLUMNS: dict[str, list[str]] = {
         "status",
         "chance_of_playing_next_round",
     ],
-    "my_squad": ["team_id", "gw", "player_id", "position"],
+    "entry_squad": ["team_id", "gw", "player_id", "position"],
 }
 
 
@@ -112,9 +112,9 @@ def bootstrap_game_config(bronze: Path, run_ts: str) -> tuple[dict, str]:
 def build_extract(silver: Path, reference: dict) -> dict[str, pl.DataFrame]:
     """The extract tables (in memory) from live silver."""
     as_of, target, team = reference["as_of_gw"], reference["target_gw"], reference["team_id"]
-    squad = read(silver, "my_squad").filter(pl.col("team_id") == team)
+    squad = read(silver, "entry_squad").filter(pl.col("team_id") == team)
     if squad.height == 0:
-        raise SystemExit(f"silver my_squad has no squad for team {team}")
+        raise SystemExit(f"silver entry_squad has no squad for team {team}")
     kept = sorted({p["player_id"] for p in reference["players"]} | set(squad["player_id"]))
 
     player_gw = read(silver, "player_gw").filter(
@@ -143,7 +143,7 @@ def build_extract(silver: Path, reference: dict) -> dict[str, pl.DataFrame]:
         "players": read(silver, "players").filter(pl.col("player_id").is_in(player_ids)),
         "player_gw": player_gw,
         "prices_daily": prices,
-        "my_squad": squad,
+        "entry_squad": squad,
     }
     sort_keys = {
         "teams": ["team_id"],
@@ -153,7 +153,7 @@ def build_extract(silver: Path, reference: dict) -> dict[str, pl.DataFrame]:
         "players": ["player_id"],
         "player_gw": ["player_id", "fixture_id"],
         "prices_daily": ["snapshot_date", "player_id"],
-        "my_squad": ["team_id", "player_id"],
+        "entry_squad": ["team_id", "player_id"],
     }
     return {name: df.select(COLUMNS[name]).sort(sort_keys[name]) for name, df in out.items()}
 

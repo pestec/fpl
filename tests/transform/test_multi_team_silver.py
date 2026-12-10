@@ -53,18 +53,18 @@ def read(name: str) -> pl.DataFrame:
 @pytest.fixture
 def single(bronze) -> dict[str, pl.DataFrame]:
     build_silver()
-    return {n: read(n) for n in ("my_squad", "my_entry_gw", "entries")}
+    return {n: read(n) for n in ("entry_squad", "entry_gw", "entries")}
 
 
 def test_two_teams_no_leakage(single) -> None:
     write_team("20261202T080000Z", SYN)
     build_silver()
-    squad, hist, ent = read("my_squad"), read("my_entry_gw"), read("entries")
+    squad, hist, ent = read("entry_squad"), read("entry_gw"), read("entries")
     assert squad.select("team_id", "player_id").is_unique().all()
     assert hist.select("team_id", "gw").is_unique().all()
     assert sorted(squad["team_id"].unique()) == [DEFAULT, SYN]
     assert squad.group_by("team_id").len()["len"].to_list() == [15, 15]
-    for name, df in (("my_squad", squad), ("my_entry_gw", hist), ("entries", ent)):
+    for name, df in (("entry_squad", squad), ("entry_gw", hist), ("entries", ent)):
         mine = df.filter(pl.col("team_id") == DEFAULT)
         assert mine.equals(single[name]), name
     assert ent.height == 2

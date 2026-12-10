@@ -203,7 +203,9 @@ def test_agrees_with_pick_lineup_on_random_squads():
 def test_agrees_with_pick_lineup_on_gw13_recorded_squad():
     silver = load_silver_dir(DEFAULT_SILVER)
     proj = player_points.projections(silver, 12, 13, 13, params=PARAMS, rules=RULES).frame
-    squad = silver["my_squad"].filter(pl.col("team_id") == 312597).select("player_id", "position")
+    squad = (
+        silver["entry_squad"].filter(pl.col("team_id") == 312597).select("player_id", "position")
+    )
     lu = best_lineup(squad, proj.select("player_id", "gw", "xpts"), 13, RULES, PARAMS)
     assert lu.height == squad.height and lu["formation"].n_unique() == 1
 

@@ -209,7 +209,7 @@ def make_inputs(team_id: int = 312597, risk_appetite: str = "balanced") -> Repor
         {"gw": [GW], "deadline_time": [datetime(2026, 12, 12, 11, 0, tzinfo=UTC)]},
         schema={"gw": I32, "deadline_time": pl.Datetime("us", "UTC")},
     )
-    my_squad = pl.DataFrame(
+    entry_squad = pl.DataFrame(
         [{"player_id": p, "sell_price": next(x for x in PLAYERS if x[0] == p)[4] - (p % 3)}
          for p in SQUAD]
     )  # fmt: skip
@@ -218,5 +218,5 @@ def make_inputs(team_id: int = 312597, risk_appetite: str = "balanced") -> Repor
         risk_appetite=risk_appetite, entry_state=entry, plans=plans, plan_moves=moves,
         lineup=lineup, captain=captain, sim_squad=sim_squad, chip_values=chip_values,
         template=template, card_risk=card_risk, price_watch=price_watch, sim_player=sim_player,
-        players=players, teams=teams, gameweeks=gameweeks, my_squad=my_squad,
+        players=players, teams=teams, gameweeks=gameweeks, entry_squad=entry_squad,
     )  # fmt: skip

@@ -13,7 +13,7 @@ program over the horizon GWs:
   squad), `buy + sell <= 1` (no player in and out in one GW). A player owned at the start is not
   bought back inside the plan once sold (his sell price would change; see the report notes).
 - **Budget** per GW, cumulative: `bank + Σ sells × sell price - Σ buys × now_cost >= 0`. Owned
-  players sell at `my_squad.sell_price`; everyone else is bought at `now_cost` (constant over the
+  players sell at `entry_squad.sell_price`; everyone else is bought at `now_cost` (constant over the
   horizon, contract §0) and a player bought inside the plan sells at the price paid.
 - **Free transfers:** `n_k = free_k + paid_k`, `free_k <= ft_k`,
   `ft_{k+1} <= min(max_banked_free, ft_k - free_k + 1)` (`rules.transfers`), `n_k <=
@@ -112,7 +112,7 @@ class TransferPlans:
 class _Player:
     position: str
     club: int
-    sell: int  # sell price if sold (owned: my_squad.sell_price; others: now_cost)
+    sell: int  # sell price if sold (owned: entry_squad.sell_price; others: now_cost)
     buy: int | None  # now_cost (None: owned and not in `prices`, cannot be bought)
     owned: bool
 
@@ -368,7 +368,7 @@ def plan_transfers(
 ) -> TransferPlans:
     """`hold` and `p1` for the horizon `gws` (contract §3).
 
-    `squad`: `my_squad` rows (`player_id`, `position`, `club_id`, `sell_price`). `entry_state`:
+    `squad`: `entry_squad` rows (`player_id`, `position`, `club_id`, `sell_price`). `entry_state`:
     one row with `bank` and `free_transfers`. `xpts_by_gw`: `player_id`, `gw`, `xpts` projection
     rows (a double GW has two rows, a blank none). `prices`: the buyable players (`player_id`,
     `position`, `club_id`, `now_cost`); the IP considers all of them. Raises `OptimiseError` if

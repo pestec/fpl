@@ -1,4 +1,4 @@
-"""silver.my_entry_gw from the recorded entry history. Offline."""
+"""silver.entry_gw from the recorded entry history. Offline."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from fpl_intel.paths import silver_dir
 from fpl_intel.transform.build import SILVER_TABLES, build_silver
 from fpl_intel.transform.context import BuildContext
 from fpl_intel.transform.schemas import SilverValidationError, table_spec, validate
-from fpl_intel.transform.silver import my_entry_gw
+from fpl_intel.transform.silver import entry_gw
 
 from .bronze_entry import load, write_extra_run
 
@@ -20,17 +20,17 @@ ENTRY = "entry/312597/entry.json"
 
 
 def built() -> pl.DataFrame:
-    return my_entry_gw.build(BuildContext())
+    return entry_gw.build(BuildContext())
 
 
 def test_columns_dtypes_and_rows(bronze) -> None:
     df = built()
-    assert df.columns == list(my_entry_gw.COLS)
+    assert df.columns == list(entry_gw.COLS)
     assert df.height == 13 and df["gw"].to_list() == list(range(1, 14))
     assert df.schema["team_id"] == pl.Int32 and df.schema["rank"] == pl.Int32
     assert df.schema["chip"] == pl.Utf8 and df.schema["bronze_run_ts"] == pl.Utf8
     assert set(df["team_id"]) == {312597}
-    validate(table_spec("my_entry_gw", my_entry_gw), df, {})
+    validate(table_spec("entry_gw", entry_gw), df, {})
 
 
 def test_values_come_from_history(bronze) -> None:
@@ -50,9 +50,9 @@ def test_chips_mapped_by_event(bronze) -> None:
 
 def test_full_build_includes_table(bronze) -> None:
     prints = build_silver()
-    assert prints["my_entry_gw"].rows == 13
-    assert pl.read_parquet(silver_dir() / "my_entry_gw.parquet").height == 13
-    assert "my_entry_gw" in SILVER_TABLES
+    assert prints["entry_gw"].rows == 13
+    assert pl.read_parquet(silver_dir() / "entry_gw.parquet").height == 13
+    assert "entry_gw" in SILVER_TABLES
 
 
 def test_rank_may_be_null(bronze) -> None:
@@ -77,7 +77,7 @@ def test_gap_in_gw_fails(bronze) -> None:
     del hist["current"][4]
     write_extra_run("20261203T070000Z", {HIST: hist})
     with pytest.raises(SilverValidationError, match="without gaps"):
-        validate(table_spec("my_entry_gw", my_entry_gw), built(), {})
+        validate(table_spec("entry_gw", entry_gw), built(), {})
 
 
 def test_history_must_start_at_started_event(bronze) -> None:
@@ -93,7 +93,7 @@ def test_unknown_chip_fails(bronze) -> None:
     hist["chips"].append({"name": "superchip", "time": "2026-11-01T00:00:00Z", "event": 9})
     write_extra_run("20261203T070000Z", {HIST: hist})
     with pytest.raises(SilverValidationError, match="unknown chip"):
-        validate(table_spec("my_entry_gw", my_entry_gw), built(), {})
+        validate(table_spec("entry_gw", entry_gw), built(), {})
 
 
 def test_two_chips_in_one_gw_fails(bronze) -> None:
@@ -126,7 +126,7 @@ def test_null_in_non_nullable_column_fails(bronze) -> None:
     hist["current"][5]["bank"] = None
     write_extra_run("20261203T070000Z", {HIST: hist})
     with pytest.raises(SilverValidationError, match="schema"):
-        validate(table_spec("my_entry_gw", my_entry_gw), built(), {})
+        validate(table_spec("entry_gw", entry_gw), built(), {})
 
 
 def test_missing_bronze_fails_loudly(data_dir) -> None:
@@ -136,4 +136,4 @@ def test_missing_bronze_fails_loudly(data_dir) -> None:
 
 def test_deterministic(bronze) -> None:
     a, b = build_silver(), build_silver()
-    assert a["my_entry_gw"] == b["my_entry_gw"]
+    assert a["entry_gw"] == b["entry_gw"]

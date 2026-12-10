@@ -21,7 +21,7 @@ from fpl_intel.paths import REPO_ROOT, silver_dir, team_id
 
 FIXTURE_API = REPO_ROOT / "tests" / "fixtures" / "fpl" / "api"
 SOURCE_ENV = "FPL_APP_SOURCE"
-TABLES = ("teams", "gameweeks", "players", "fixtures", "player_gw", "my_squad")
+TABLES = ("teams", "gameweeks", "players", "fixtures", "player_gw", "entry_squad")
 
 I32, F64, UTF, BOOL = pl.Int32, pl.Float64, pl.Utf8, pl.Boolean
 TS = pl.Datetime("us", "UTC")
@@ -78,7 +78,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "value": I32, "selected": I32, "transfers_in": I32, "transfers_out": I32,
         "transfers_balance": I32, "bronze_run_ts": UTF,
     },
-    "my_squad": {
+    "entry_squad": {
         "team_id": I32, "gw": I32, "slot": I32, "player_id": I32, "position": UTF,
         "club_id": I32, "is_captain": BOOL, "is_vice_captain": BOOL, "multiplier": I32,
         "purchase_price": I32, "purchase_gw": I32, "purchase_source": UTF, "now_cost": I32,
@@ -212,7 +212,7 @@ def _player_gw_fx() -> pl.DataFrame:
     return _frame("player_gw", recs).sort("player_id", "fixture_id")
 
 
-def _my_squad_fx(tid: int | None = None) -> pl.DataFrame:
+def _entry_squad_fx(tid: int | None = None) -> pl.DataFrame:
     tid = team_id() if tid is None else tid
     gw = _fixture_gw(tid)
     picks = _json(f"entry/{tid}/event/{gw}/picks.json")["picks"]
@@ -233,7 +233,7 @@ def _my_squad_fx(tid: int | None = None) -> pl.DataFrame:
         }
         for p in picks
     ]
-    return _frame("my_squad", recs).sort("player_id")
+    return _frame("entry_squad", recs).sort("player_id")
 
 
 _FIXTURE_BUILDERS = {
@@ -242,7 +242,7 @@ _FIXTURE_BUILDERS = {
     "players": _players_fx,
     "fixtures": _fixtures_fx,
     "player_gw": _player_gw_fx,
-    "my_squad": _my_squad_fx,
+    "entry_squad": _entry_squad_fx,
 }
 
 
@@ -282,14 +282,14 @@ def _team_rows(table: str, tid: int | None) -> pl.DataFrame:
         if df.height == 0:
             raise UnknownTeamError(f"team {tid} has no rows in silver.{table}")
         return df
-    if table == "my_squad":
-        return _my_squad_fx(tid)
+    if table == "entry_squad":
+        return _entry_squad_fx(tid)
     raise UnknownTeamError(f"team {tid}: silver.{table} is not built and has no recorded fixtures")
 
 
-def my_squad(team_id: int | None = None) -> pl.DataFrame:
-    return _team_rows("my_squad", team_id)
+def entry_squad(team_id: int | None = None) -> pl.DataFrame:
+    return _team_rows("entry_squad", team_id)
 
 
-def my_entry_gw(team_id: int | None = None) -> pl.DataFrame:
-    return _team_rows("my_entry_gw", team_id)
+def entry_gw(team_id: int | None = None) -> pl.DataFrame:
+    return _team_rows("entry_gw", team_id)

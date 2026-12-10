@@ -11,10 +11,10 @@ st.caption(
     "Read-only view of stored data. It never acts on your FPL account; "
     "any transfer or lineup change is made by you on the official site."
 )
-st.caption(f"Data source: my_squad: {da.source('my_squad')}; players: {da.source('players')}")
+st.caption(f"Data source: entry_squad: {da.source('entry_squad')}; players: {da.source('players')}")
 
 PENDING = "pending (T5)"
-squad = da.my_squad()
+squad = da.entry_squad()
 if squad.is_empty():
     st.info("No squad stored yet for this team.")
     st.stop()
