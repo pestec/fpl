@@ -187,12 +187,17 @@ def classify(status: int, sol_status: int) -> str:
 def solver(time_limit_s: float) -> pulp.LpSolver:
     """CBC as contract §1: one thread (deterministic), msg off, the params time limit.
 
+    One thread is CBC's default (serial branch and bound), so no `threads` option is passed: the
+    bundled Windows CBC 2.10 crashes ("Error while trying to execute") with `-threads 1` as soon
+    as it has to branch (found by T3a on a 3-GW transfer IP; lineup IPs solve at the root and never
+    hit it). The test `test_solver_settings_follow_contract` pins this.
+
     PuLP is pinned to 3.x (`pyproject.toml`), whose wheel bundles CBC (`PULP_CBC_CMD`). PuLP 3.3
     warns that PuLP 4 drops it for `COIN_CMD` + the `pulp[cbc]` extra; the warning is silenced
     here and the switch belongs to the PuLP 4 upgrade."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", DeprecationWarning)
-        return pulp.PULP_CBC_CMD(msg=False, threads=1, timeLimit=float(time_limit_s))
+        return pulp.PULP_CBC_CMD(msg=False, timeLimit=float(time_limit_s))
 
 
 def solve(prob: pulp.LpProblem, time_limit_s: float) -> SolveResult:
