@@ -17,6 +17,20 @@ Template:
 
 ---
 
+## 2026-12-10 — Phase 3 — T2 merged (lineup + captain)
+- Branch `worktree-agent-abf0150439785ed09`: quant-researcher hit the 40-turn limit with the work
+  uncommitted; tech-lead committed it unchanged as WIP 1a48c9d (42 optimiser tests green, full suite 699,
+  ruff clean) → QA PASS → main e257aa3. Worktree and branch removed.
+- What: `uv add pulp` (3.3.2, bundled CBC); `optimise/_constraints.py` (SquadRules, add_squad/xi/captaincy,
+  tie_break, solve: threads 1, msg off, time limit from params; infeasible raises); `optimise/lineup.py`
+  (`best_lineup`, `captain_table`, `set_captain`); params `optimise:` block with the contract §9 values
+  (no projection change; the params version moves to 2 together with P0, whose changelog must mention it).
+- Evidence: main after merge **776 passed, 1 skipped, 1 xfailed; `make lint` green** (T2's pyproject
+  adds `.claude` to ruff `extend-exclude`, which is outside the spec but harmless, so main lint is green again).
+  Lineup agrees with `sim/squad.pick_lineup` on 25 seeded random squads and the GW13 recorded squad.
+- Contract v0.3 folds QA's optimiser review (tie-break at pool size, cuts, captain basis, FH/WC
+  budgets). Follow-ups: NaN xpts guard in lineup.py; wiring drops captain_table's is_captain/is_vice.
+
 ## 2026-12-10 — Phase 3 — P0 reviewed (QA PASS), held for the owner
 - Branch `worktree-agent-ac93a4573ec690ea9` (8b491d4). quant-researcher hit the 40-turn limit after
   committing; tech-lead ran the evidence. Not merged (champion change: owner approval required).

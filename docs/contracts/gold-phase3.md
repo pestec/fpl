@@ -147,6 +147,28 @@ optimise:
 These are neutral starting values, not tuned results. Tuning them is backlog #5/#6 (challengers).
 
 ## 10. Changelog
+- **v0.3 (2026-12-10)**: T2 merged (QA PASS); QA's optimiser review folded in, decided by tech-lead.
+  - §1 tie-break at pool size: the transfer/FH/WC IPs pass **one** id set for all GWs and keep the
+    total perturbation below 1e-3 pts per plan (scale the step by 1/n or pre-filter the pool, which
+    must keep every owned player plus the top candidates by horizon xpts per position). A test at
+    pool size checks it.
+  - §3 cuts: `hold` is not in the cut set. `p1` is unconstrained. Each `p{k}` (k ≥ 2) differs from
+    `p1..p{k−1}` in its GW+1 in/out set, so if `p1` rolls (no GW+1 moves), `p2…` all move in GW+1.
+    Later-GW moves may be shared between plans (intended). `max_transfers_per_gw` bounds every GW,
+    banking included. Hits cost `rules.transfers.hit_cost` points each; `ft_value` is in points per
+    banked FT at the horizon end (FTs ≤ `max_banked_free`).
+  - §3/§4 captain in plans: `plans.xi_xpts` uses the IP captain (max xpts in the XI) for every GW.
+    The target-GW `captain` table and `lineup.is_captain` follow `risk_appetite` (sim-based), and
+    `sim_squad` simulates the lineup's captain, so the two can differ by design. The report shows both.
+  - §4: `sim_player` always has single-GW rows (phase-2 §6), so each XI player has one for
+    target_gw. If fewer XI players are simulated than `captain_candidates`, the table takes all
+    of them. With a single candidate the table has no vice (the lineup vice comes from xpts). The
+    wiring step drops `captain_table`'s `is_captain`/`is_vice` columns (they are not in the schema)
+    and adds run_id, team_id, plan_id and provenance to the lineup and captain frames.
+  - §6: the Free Hit still applies 3/club (FPL rule). Its budget is `squad_sell_value + bank`.
+    Wildcard: same budget, prices held, no `max_transfers_per_gw` bound, no hits. Bench boost on p1's
+    bench is a known simplification.
+  - Optimiser inputs: NaN xpts raise `ValueError` (follow-up for lineup.py).
 - **v0.2 (2026-12-10)**: T1 merged (QA PASS). §2: `target_gw` 1 raises; `bank` from the
   `my_entry_gw` row at `target_gw − 1` (a missing row raises "run make ingest && make build"); late
   joiners count from `entries.started_event`; in the second half `expires_after_gw` is null (= runs to
