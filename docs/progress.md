@@ -17,6 +17,22 @@ Template:
 
 ---
 
+## 2026-12-10 — Phase 3 — T7 merged (analysis tables)
+- Branches `worktree-agent-a2be14b31bfe4340d` (31fb897) + fix `worktree-agent-aa9fead2b41050e47`
+  (0977057, bb1c738) → main 14ef6bf; both worktrees and branches removed.
+- Agent(s): backend-engineer ×2; qa-reviewer BLOCK (A: gold step read bronze `total_players`; B:
+  `card_risk` used latest `players.yellow_cards`, look-ahead), then PASS.
+- What: `analysis/{template,cards,prices,pipeline}.py`; `analysis` step in the `make sim` projection
+  run; silver `gameweeks.total_players` (silver contract v1.3; gameweeks fingerprint re-pinned, the
+  other four core hashes unchanged); `rules.yaml` cards comment: "up to and including the club's 19th
+  league game". Contract gold-phase3 v0.3.1.
+- Evidence: main after merge **890 passed, 1 skipped, 1 xfailed; lint green**. EO hand-check on recorded
+  top-100 (3 entries): 411 owned 1.0 / captain 1/3 / eo 1.0; 366 2/3 / 1/3 / 1.0; 124 1.0 / 0 / 2/3.
+- Live silver must be rebuilt (`make build`) for `total_players` before the next `make sim`; deferred
+  until R2a, which reads live silver, finishes.
+- Follow-ups: stale `analysis/prices.py` docstring (still says bronze); **CLAUDE.md says "5 yellows
+  before a club's 19th game" → owner to reword "up to and including"**.
+
 ## 2026-12-10 — Tooling — BL-001 merged (backlog dashboard)
 - Branch / commits: `worktree-agent-a99af6746f19ed1fc` (bd2b70e, e5beee2, a43121e; backend-engineer hit
   the turn limit after committing) + fix-up `worktree-agent-ab6ed77edb3a250af` (38b865f merge, 688fe24)
