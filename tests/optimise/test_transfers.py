@@ -470,6 +470,7 @@ def test_three_tied_cheap_defenders_fund_the_upgrade():
     assert r["xi_xpts"] == pytest.approx(78.0) and r["bank_after"] == 0 and r["hit_cost"] == 0
 
 
+@pytest.mark.slow
 def test_invariants_on_a_random_market():
     gws = [1, 2, 3]
     cands, rows, sell = random_world(11, {"GKP": 6, "DEF": 15, "MID": 15, "FWD": 10}, gws)

@@ -143,6 +143,7 @@ SMALL = {"GKP": 5, "DEF": 12, "MID": 12, "FWD": 8}
 # ---------------------------------------------------------------- shape, schema, determinism
 
 
+@pytest.mark.slow
 def test_one_row_per_chip_per_gw_and_schema_holds():
     gws = [3, 4, 5]
     cands, xrows, sell = random_world(1, SMALL, gws)
@@ -159,6 +160,7 @@ def test_one_row_per_chip_per_gw_and_schema_holds():
     )  # at most one play GW per chip
 
 
+@pytest.mark.slow
 def test_deterministic_and_input_order_free():
     gws = [1, 2]
     cands, xrows, sell = random_world(2, SMALL, gws)
@@ -177,6 +179,7 @@ def test_deterministic_and_input_order_free():
 # ---------------------------------------------------------------- free hit
 
 
+@pytest.mark.slow
 def test_free_hit_gain_is_non_negative_on_random_markets():
     for seed in (4, 5):
         gws = [1, 2, 3]
@@ -230,6 +233,7 @@ def test_free_hit_never_below_p1_when_p1_pays_a_hit():
 # ---------------------------------------------------------------- wildcard
 
 
+@pytest.mark.slow
 def test_wildcard_gain_non_negative_on_random_markets():
     gws = [1, 2, 3]
     cands, xrows, sell = random_world(6, SMALL, gws)
@@ -371,7 +375,10 @@ def test_full_market_700_players_six_gws_runtime():
     cands, xrows, sell = random_world(5, {"GKP": 80, "DEF": 245, "MID": 245, "FWD": 115}, gws)
     squad, prices, xp = squad_df(sell), prices_df(cands), xp_df(xrows)
     es = entry(1, squad, bank=10)
-    p1 = plan_transfers(squad, es, xp, prices, gws, RULES, PARAMS)
+    # chips only read p1; one path keeps this runtime test to the chip solves
+    p1_params = copy.deepcopy(PARAMS)
+    p1_params["optimise"]["top_paths"] = 1
+    p1 = plan_transfers(squad, es, xp, prices, gws, RULES, p1_params)
     t0 = time.perf_counter()
     values = chip_values(squad, es, xp, prices, gws, p1, RULES, PARAMS)
     elapsed = time.perf_counter() - t0
