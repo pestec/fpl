@@ -1,6 +1,6 @@
 # Contract — Silver layer
 
-Owner: backend-engineer · Phase 1 · Status: **v1.2 (2026-12-03)** — see §4 changelog
+Owner: backend-engineer · Phase 1 · Status: **v1.3 (2026-12-10)** — see §4 changelog
 Consumers: phase 2 models (`models/`, `sim/`), phase 3 optimisers/analysis, grading.
 
 ## 0. General rules
@@ -75,8 +75,10 @@ Consumers: phase 2 models (`models/`, `sim/`), phase 3 optimisers/analysis, grad
 `gw Int32 (id)`, `name Utf8`, `deadline_time Datetime UTC`, `finished Boolean`, `data_checked Boolean`,
 `is_previous Boolean`, `is_current Boolean`, `is_next Boolean`, `n_fixtures Int32` (from silver
 fixtures count; computed from the same latest `fixtures.json` inside the gameweeks builder, counting
-fixtures whose `event` equals the gw; unscheduled fixtures, `event` null, count for no gw), `bronze_run_ts`.
-**Checks:** 38 rows; at most one `is_current`, at most one `is_next`.
+fixtures whose `event` equals the gw; unscheduled fixtures, `event` null, count for no gw),
+`total_players Int32` (bootstrap top-level `total_players`, same snapshot; the same value on every row;
+the build raises if it is missing, not an int or < 1), `bronze_run_ts`.
+**Checks:** 38 rows; at most one `is_current`, at most one `is_next`; `total_players` one value ≥ 1 on every row.
 
 ### `players` — PK `player_id` — source: latest bootstrap → `elements`
 | column | dtype | note |
@@ -225,6 +227,8 @@ player_id ∈ players.
 (`tests/transform/test_determinism.py`). No `now()`, randomness or dict-order dependence inside builders.
 
 ## 4. Changelog
+- **v1.3 (2026-12-10)** — phase 3 T7 (QA PASS): `gameweeks.total_players` so gold `price_watch`
+  reads the manager count from silver (hashed via the manifest), not from bronze.
 - **v1.1 (2026-12-02)** — from the T3 QA review, owner-approved: `teams.strength` nullable (null in the
   live API); per-table `COLS`/`PK`/`CHECKS` declared in each silver module, `schemas.py` keeps only
   shared machinery; `context.py` documented; select bronze by file only; missing-key rule spelled out;

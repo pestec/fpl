@@ -147,6 +147,15 @@ optimise:
 These are neutral starting values, not tuned results. Tuning them is backlog #5/#6 (challengers).
 
 ## 10. Changelog
+- **v0.3.1 (2026-12-10)**: T7 merged (QA PASS after one BLOCK). §7: `card_risk.yellow_cards_season` =
+  Σ silver `player_gw.yellow_cards` for gw ≤ as_of_gw (never `players.yellow_cards`); yellows count up to
+  and including the club's 19th league game; `p_ban_next_gw` per match = p_available × (p60 + p1_59) ×
+  yellow_prob, double GW = Poisson-binomial over matches ≤ game 19 in kickoff order, 1.0 when
+  `banned_next_gw`, 0 with no projection or a blank GW. `price_watch` owners = selected_by_percent/100 ×
+  silver `gameweeks.total_players`; rank ties → net transfers → player_id. `template.moves_in_3gw /
+  moves_out_3gw` are non-negative counts from the net owner change across the last 3 GWs with picks,
+  among entries present at both ends. The three tables are written by the `analysis` step in the
+  `make sim` projection run (model_versions key `analysis`); `make project` is unchanged.
 - **v0.3 (2026-12-10)**: T2 merged (QA PASS); QA's optimiser review folded in, decided by tech-lead.
   - §1 tie-break at pool size: the transfer/FH/WC IPs pass **one** id set for all GWs and keep the
     total perturbation below 1e-3 pts per plan (scale the step by 1/n or pre-filter the pool, which
