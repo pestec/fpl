@@ -1,9 +1,7 @@
 """Hold-out backtest (T6a): metrics, bootstrap, leakage guard, variants, the default option.
 
-Offline: hand-checkable synthetic numbers plus the checked-in GW13 extract
-(`tests/fixtures/gw13/`, silver up to GW12). The extract has fixtures and a deadline for GW13
-only, so `extract_until_12` adds GW12's fixtures (from its `team_gw` rows) and a GW12 deadline,
-letting a projection with as_of 11 be scored against GW12's actual points.
+Offline: hand-checkable synthetic numbers plus the checked-in GW13 extract (fixtures `extract`,
+`silver12`, `params`, `rules` in `conftest.py`).
 """
 
 from __future__ import annotations
@@ -21,44 +19,9 @@ import pytest
 from fpl_intel.learn import holdout as ho
 from fpl_intel.models import player_points
 from fpl_intel.models import team_strength as ts
-from fpl_intel.models.config import load_params, load_rules
+from fpl_intel.models.config import load_params
 from fpl_intel.models.player_points import attack as at
-from fpl_intel.models.reference_check import DEFAULT_SILVER, load_silver_dir
-
-GW12_DEADLINE = datetime(2026, 11, 27, 18, 30, tzinfo=UTC)  # test input, as in silver gameweeks
-
-
-@pytest.fixture(scope="module")
-def extract() -> dict[str, pl.DataFrame]:
-    return load_silver_dir(DEFAULT_SILVER)
-
-
-@pytest.fixture(scope="module")
-def silver12(extract) -> dict[str, pl.DataFrame]:
-    """The extract plus GW12 fixtures and deadline, so GW12 can be a hold-out target."""
-    s = dict(extract)
-    fx12 = (
-        s["team_gw"]
-        .filter(pl.col("gw") == 12)
-        .group_by("fixture_id", "gw")
-        .agg(pl.col("team_id").min().alias("team_h"), pl.col("team_id").max().alias("team_a"))
-        .select(s["fixtures"].columns)
-    )
-    s["fixtures"] = pl.concat([s["fixtures"], fx12.cast(s["fixtures"].schema)])
-    gw = pl.DataFrame({"gw": [12], "deadline_time": [GW12_DEADLINE]})
-    s["gameweeks"] = pl.concat([s["gameweeks"], gw.cast(s["gameweeks"].schema)])
-    return s
-
-
-@pytest.fixture(scope="module")
-def params() -> dict:
-    return load_params()
-
-
-@pytest.fixture(scope="module")
-def rules() -> dict:
-    return load_rules()
-
+from tests.learn.conftest import GW12_DEADLINE
 
 # --- metrics on hand-checkable numbers -----------------------------------------------------------
 
@@ -228,6 +191,22 @@ def test_double_gw_rows_are_summed() -> None:
     assert ho.predicted_points(frame, 7).rows() == [(1, 3.5)]
 
 
+def test_bonus_points_doubles_summed_unfinished_excluded() -> None:
+    pg = pl.DataFrame(
+        {
+            "player_id": [1, 1, 3],
+            "gw": [7, 7, 7],
+            "fixture_finished": [True, True, False],
+            "bonus": [3, 1, 2],
+        }
+    )
+    frame = pl.DataFrame(
+        {"player_id": [1, 1, 2, 3], "gw": [7, 7, 7, 8], "pts_bonus": [0.25, 0.5, 0.1, 9.0]}
+    )
+    got = ho.bonus_points(frame, pg, 7).sort("player_id").rows()
+    assert got == [(1, 0.75, 4.0), (2, 0.1, None)]
+
+
 # --- variants and the default denominator ---------------------------------------------------
 
 
@@ -298,6 +277,44 @@ def test_holdout_needs_the_champion(silver12) -> None:
         ho.holdout(silver12, [12], variants=("bonus1",), reference_sims=None)
 
 
+def test_holdout_baseline_and_variant_checks(silver12) -> None:
+    with pytest.raises(ValueError, match="bonus1"):
+        ho.holdout(silver12, [12], variants=("bonus0",), baseline="bonus1", reference_sims=None)
+    with pytest.raises(ValueError, match="unknown variant"):
+        ho.holdout(silver12, [12], variants=("bonus1", "typo"), baseline="bonus1")
+
+
+def test_bonus_arms_fix_the_scale_whatever_the_params(params) -> None:
+    for name, scale in (("bonus1", 1.0), ("bonus05", 0.5), ("bonus0", 0.0)):
+        for base in (0, 1):
+            p = copy.deepcopy(params)
+            p["bonus"]["scale"] = base
+            assert ho.variant_params(p, name)["bonus"]["scale"] == scale
+
+
+def test_holdout_bonus_arms_against_a_chosen_baseline(silver12, params, rules) -> None:
+    """RB-002 step 1: bootstrap vs `bonus1`; the arms differ only by the bonus term."""
+    arms = ("bonus1", "bonus05", "bonus0")
+    res = ho.holdout(
+        silver12,
+        [12],
+        params=params,
+        rules=rules,
+        variants=arms,
+        baseline="bonus1",
+        n_boot=100,
+        reference_sims=None,
+    )
+    assert tuple(res.rows.columns) == ho.ROW_COLS
+    assert set(res.bootstrap["variant"].unique()) == {"bonus05", "bonus0"}
+    wide = {a: res.rows.filter(pl.col("variant") == a).sort("player_id", "gw") for a in arms}
+    b1, b05, b0 = wide["bonus1"], wide["bonus05"], wide["bonus0"]
+    assert b1["pred_bonus"].sum() > 0 and b0["pred_bonus"].abs().max() == 0
+    np.testing.assert_allclose(b05["pred_bonus"], 0.5 * b1["pred_bonus"], atol=1e-12)
+    np.testing.assert_allclose(b1["pred"] - b0["pred"], b1["pred_bonus"], atol=1e-9)
+    assert b1["actual_bonus"].equals(b0["actual_bonus"]) and b1["actual_bonus"].sum() > 0
+
+
 def test_cli_prints_and_writes_only_out(silver12, tmp_path, capsys, monkeypatch) -> None:
     monkeypatch.setattr(ho, "load_silver_dir", lambda path: silver12)
     out = tmp_path / "holdout.json"
@@ -311,6 +328,15 @@ def test_cli_prints_and_writes_only_out(silver12, tmp_path, capsys, monkeypatch)
     )
     data = json.loads(out.read_text(encoding="utf-8"))
     assert {"overall", "per_gw", "bootstrap", "reference", "unprojected", "seconds"} <= set(data)
+
+
+def test_cli_variants_and_baseline(silver12, capsys, monkeypatch) -> None:
+    monkeypatch.setattr(ho, "load_silver_dir", lambda path: silver12)
+    argv = ["--silver", "x", "--from", "12", "--to", "12", "--boot", "50", "--sims", "0"]
+    rc = ho.main(argv + ["--variants", "bonus1,bonus05,bonus0", "--baseline", "bonus1"])
+    assert rc == 0
+    text = capsys.readouterr().out
+    assert "Paired bootstrap vs bonus1" in text and "denom_pa" not in text
 
 
 def test_cli_survives_a_cp1252_console(silver12, monkeypatch) -> None:

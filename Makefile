@@ -19,7 +19,7 @@ help:
 	@echo   project    team ratings + player projections        (phase 2)
 	@echo   sim        Monte Carlo simulation                   (phase 2)
 	@echo   repro      GW13 model vs reference table, offline extract (phase 2; SETS="bonus.scale=0")
-	@echo   holdout    hold-out backtest GW6-12, read-only (phase 2; SILVER= FROM= TO= SEED= OUT=)
+	@echo   holdout    hold-out backtest GW6-12, read-only (SILVER= FROM= TO= SEED= OUT= SIMS= VARIANTS= BASELINE=)
 	@echo   report     optimisers + weekly Markdown report      (phase 3)
 	@echo   app        Streamlit dashboard                      (phase 3)
 	@echo   grade      grade last GW predictions, scorecard     (phase 4)
@@ -58,7 +58,7 @@ sim:
 repro:
 	uv run python -m fpl_intel.models.reference_check --silver tests/fixtures/gw13 $(if $(SIMS),--sims $(SIMS)) $(if $(SEED),--seed $(SEED)) $(foreach s,$(SETS),--set $(s))
 holdout:
-	uv run python -m fpl_intel.learn.holdout $(if $(SILVER),--silver $(SILVER)) $(if $(FROM),--from $(FROM)) $(if $(TO),--to $(TO)) $(if $(SEED),--seed $(SEED)) $(if $(OUT),--out $(OUT))
+	uv run python -m fpl_intel.learn.holdout $(if $(SILVER),--silver $(SILVER)) $(if $(FROM),--from $(FROM)) $(if $(TO),--to $(TO)) $(if $(SEED),--seed $(SEED)) $(if $(OUT),--out $(OUT)) $(if $(SIMS),--sims $(SIMS)) $(if $(VARIANTS),--variants $(VARIANTS)) $(if $(BASELINE),--baseline $(BASELINE))
 report:
 	$(error make report: not implemented yet - phase 3)
 app:
