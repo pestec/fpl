@@ -113,7 +113,11 @@ Week counts are estimates for part-time work. Phases 1–4 should land before th
   quality (paired bootstrap 90 %) and the owner merges the PR.
 
 ## Phase 6 — Accounts and growth (after the terms review)
-**Scope (to be planned):** optional accounts, saved teams, mini-league and rival views, rank-aware
-(effective-ownership) mode, deadline notifications, multi-team comparison, any paid tier.
+**Scope** (to be planned)
+- Optional accounts and saved teams.
+- Mini-league and rival views; rank-aware (effective-ownership) mode.
+- Deadline notifications; multi-team comparison.
+- Any paid tier (never paid mini-league entry: FPL T&Cs 13, 28(g)).
 
-**Gate:** owner and legal sign-off on terms, privacy and pricing before launch of any paid feature.
+**Gate**
+- Owner and legal sign-off on terms, privacy and pricing before any paid feature launches.
