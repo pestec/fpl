@@ -8,6 +8,13 @@ Definitions (matches = finished silver `player_gw` / `team_gw` rows with `gw <= 
 - ``x*_per90`` (player, any club): ``90 * sum(x*) / sum(minutes)`` over the season and over the
   last ``player_attack.recent_window_gws`` GWs; blended ``season_weight`` / ``recent_weight``.
   No minutes in the recent window -> the season value; no minutes at all -> 0.
+  ``player_attack.window`` (RB-001 option, read with the in-code default `DEFAULT_WINDOW`; not in
+  `config/params.yaml`, so the champion is unchanged) picks the player side only:
+  ``blend`` (the above, default), ``season`` (season per 90 only), ``recent`` (the recent-window
+  per 90 only, season value when no recent minutes, as in the blend) or ``decay``: exponential
+  weights by GW, ``w = 0.5 ** ((as_of_gw - gw) / half_life)`` with ``player_attack.half_life_gws``
+  (required for ``decay``, > 0), ``x*_per90 = 90 * sum(w * x*) / sum(w * minutes)``.
+  ``minutes_season`` / ``minutes_recent`` and the club side are the same for every window.
 - ``club x* per match`` (club at the match, silver `team_gw.xg` / `xa`): mean per match over the
   season and the same recent window, blended with the same `player_attack` weights so both sides
   of the share cover the same matches. No match in the window -> season value.
@@ -56,11 +63,32 @@ CLUB_ATTACK_COLS: dict[str, pl.DataType] = {
 }
 
 
+WINDOWS = ("blend", "season", "recent", "decay")
+DEFAULT_WINDOW = "blend"
+
+
 def attack_params(params: Mapping[str, Any] | None = None) -> dict[str, Any]:
     p = section(params, "player_attack")
     sw, rw = blend_weights(p, "player_attack")
     window = positive_int(p["recent_window_gws"], "player_attack.recent_window_gws")
-    return {"season_weight": sw, "recent_weight": rw, "recent_window_gws": window}
+    mode = p.get("window", DEFAULT_WINDOW)
+    if mode not in WINDOWS:
+        raise ValueError(f"player_attack.window must be one of {WINDOWS}, got {mode!r}")
+    half_life = None
+    if mode == "decay":
+        if "half_life_gws" not in p:
+            raise ValueError("player_attack.window 'decay' needs player_attack.half_life_gws")
+        half_life = p["half_life_gws"]
+        if isinstance(half_life, bool) or not isinstance(half_life, int | float) or half_life <= 0:
+            raise ValueError(f"player_attack.half_life_gws must be > 0, got {half_life!r}")
+        half_life = float(half_life)
+    return {
+        "season_weight": sw,
+        "recent_weight": rw,
+        "recent_window_gws": window,
+        "window": mode,
+        "half_life_gws": half_life,
+    }
 
 
 SHARE_DENOMINATORS = ("player_attack", "team_strength")
@@ -105,7 +133,17 @@ def player_attack_rates(
             pl.col("expected_assists").filter(cond).sum().alias(f"xa_{suffix}"),
         ]
 
-    agg = m.group_by("player_id").agg(*sums(pl.lit(True), "s"), *sums(pl.col("_recent"), "r"))
+    decay = []
+    if p["window"] == "decay":
+        w = pl.lit(0.5) ** ((as_of_gw - pl.col("gw")).cast(pl.Float64) / p["half_life_gws"])
+        decay = [
+            (w * pl.col("minutes")).sum().alias("min_d"),
+            (w * pl.col("expected_goals")).sum().alias("xg_d"),
+            (w * pl.col("expected_assists")).sum().alias("xa_d"),
+        ]
+    agg = m.group_by("player_id").agg(
+        *sums(pl.lit(True), "s"), *sums(pl.col("_recent"), "r"), *decay
+    )
 
     def per90(x: str, mins: str) -> pl.Expr:
         return pl.when(pl.col(mins) > 0).then(90.0 * pl.col(x) / pl.col(mins)).otherwise(0.0)
@@ -123,12 +161,20 @@ def player_attack_rates(
         .otherwise("xa90_s")
         .alias("xa90_r"),
     )
+    if p["window"] == "decay":
+        xg90, xa90 = per90("xg_d", "min_d"), per90("xa_d", "min_d")
+    elif p["window"] == "season":
+        xg90, xa90 = pl.col("xg90_s"), pl.col("xa90_s")
+    elif p["window"] == "recent":
+        xg90, xa90 = pl.col("xg90_r"), pl.col("xa90_r")
+    else:  # blend: the champion
+        xg90, xa90 = _blend(p, "xg90_s", "xg90_r"), _blend(p, "xa90_s", "xa90_r")
     out = agg.select(
         "player_id",
         pl.col("min_s").alias("minutes_season"),
         pl.col("min_r").alias("minutes_recent"),
-        _blend(p, "xg90_s", "xg90_r").alias("xg_per90"),
-        _blend(p, "xa90_s", "xa90_r").alias("xa_per90"),
+        xg90.alias("xg_per90"),
+        xa90.alias("xa_per90"),
     )
     return out.select([pl.col(c).cast(t) for c, t in PLAYER_ATTACK_COLS.items()]).sort("player_id")
 

@@ -85,6 +85,7 @@ from fpl_intel.models.reference_check import (
     load_silver_dir,
     reference_check,
 )
+from fpl_intel.models.scoring import load_scoring
 from fpl_intel.paths import REPO_ROOT
 
 DEFAULT_SILVER = REPO_ROOT / "data" / "silver"
@@ -107,6 +108,23 @@ VARIANTS: dict[str, tuple[dict[str, Any], str | None]] = {
     "bonus025": ({"bonus.scale": 0.25}, None),
     "bonus0": ({"bonus.scale": 0.0}, None),  # RB-002 step 1 arm
     "denom_pa": ({}, "player_attack"),
+    # RB-001 part 1 (C1-C3): player xG/xA per-90 window, all with bonus scale 1 (ADR 0002).
+    "base": ({"bonus.scale": 1.0}, None),
+    "C1_season": ({"bonus.scale": 1.0}, None),
+    "C2_recent": ({"bonus.scale": 1.0}, None),
+    "C3_decay4": ({"bonus.scale": 1.0}, None),
+    "C3_decay8": ({"bonus.scale": 1.0}, None),
+}
+
+# name -> {section: {key: value}} set directly, after the override: options that have an in-code
+# default and are not keys of `config/params.yaml` (so `apply_override` would reject them), e.g.
+# `player_attack.window` (RB-001). Later arms (shrinkage, finishing term) add their keys here.
+VARIANT_KEYS: dict[str, dict[str, dict[str, Any]]] = {
+    "base": {"player_attack": {"window": "blend"}},
+    "C1_season": {"player_attack": {"window": "season"}},
+    "C2_recent": {"player_attack": {"window": "recent"}},
+    "C3_decay4": {"player_attack": {"window": "decay", "half_life_gws": 4}},
+    "C3_decay8": {"player_attack": {"window": "decay", "half_life_gws": 8}},
 }
 
 PLAYER_COLS = ("player_id", "code", "web_name", "first_name", "second_name", "position")
@@ -114,7 +132,19 @@ FIXTURE_COLS = ("fixture_id", "code", "gw", "kickoff_time", "team_h", "team_a")
 GAMEWEEK_COLS = ("gw", "deadline_time")
 SNAPSHOT_GAP = timedelta(seconds=1)
 METRIC_COLS = ("n", "mae", "rmse", "bias", "cal_slope", "cal_intercept")
-ROW_COLS = ("variant", "player_id", "gw", "pred", "actual", "minutes", "pred_bonus", "actual_bonus")
+ROW_COLS = (
+    "variant",
+    "player_id",
+    "gw",
+    "pred",
+    "actual",
+    "minutes",
+    "pred_bonus",
+    "actual_bonus",
+    "pred_attack",
+    "actual_attack",
+    "selected",
+)
 
 
 class LeakageError(RuntimeError):
@@ -131,6 +161,10 @@ def variant_params(params: Mapping[str, Any], variant: str) -> dict[str, Any]:
     out = apply_override(params, override)
     if denominator is not None:
         out["player_attack"] = {**out["player_attack"], "share_denominator": denominator}
+    for name, keys in VARIANT_KEYS.get(variant, {}).items():
+        if name not in out:
+            raise KeyError(f"params has no section '{name}' (variant {variant})")
+        out[name] = {**out[name], **keys}
     return out
 
 
@@ -265,13 +299,64 @@ def bonus_points(frame: pl.DataFrame, player_gw: pl.DataFrame, gw: int) -> pl.Da
     return pred.join(act, on="player_id", how="left")
 
 
+def attack_points(
+    frame: pl.DataFrame,
+    player_gw: pl.DataFrame,
+    players: pl.DataFrame,
+    rules: Mapping[str, Any],
+    params: Mapping[str, Any],
+    gw: int,
+) -> pl.DataFrame:
+    """`player_id, pred_attack, actual_attack` in GW `gw` (doubles summed): the projection's
+    ``pts_goals + pts_assists`` and the goal + assist points of finished matches, scored with
+    `rules.yaml` by the player's silver position (null if he has no such row)."""
+    s = load_scoring(rules, params)
+    pred = (
+        frame.filter(pl.col("gw") == gw)
+        .group_by(pl.col("player_id").cast(pl.Int32))
+        .agg((pl.col("pts_goals") + pl.col("pts_assists")).sum().alias("pred_attack"))
+    )
+    pos = players.select(pl.col("player_id").cast(pl.Int32), "position")
+    act = (
+        player_gw.filter((pl.col("gw") == gw) & pl.col("fixture_finished"))
+        .with_columns(pl.col("player_id").cast(pl.Int32))
+        .join(pos, on="player_id", how="left")
+        .group_by("player_id")
+        .agg(
+            (
+                pl.col("goals_scored") * s.by_position("goals_scored", pl.col("position"))
+                + pl.col("assists") * s.assists
+            )
+            .sum()
+            .cast(pl.Float64)
+            .alias("actual_attack")
+        )
+    )
+    return pred.join(act, on="player_id", how="left")
+
+
+def selected_as_of(player_gw: pl.DataFrame) -> pl.DataFrame:
+    """`player_id, selected`: FPL ownership count of each player's last `player_gw` row (the
+    cut silver, so as of k-1); null when the column is absent."""
+    cols = player_gw.columns
+    last = (
+        player_gw.sort(
+            ["player_id", "gw", *[c for c in ("kickoff_time", "fixture_id") if c in cols]]
+        )
+        .group_by(pl.col("player_id").cast(pl.Int32), maintain_order=True)
+        .last()
+    )
+    sel = pl.col("selected") if "selected" in cols else pl.lit(None)
+    return last.select("player_id", sel.cast(pl.Float64).alias("selected"))
+
+
 def gw_rows(
     silver: Mapping[str, pl.DataFrame],
     params: Mapping[str, Any],
     rules: Mapping[str, Any],
     gw: int,
 ) -> pl.DataFrame:
-    """`player_id, gw, pred, actual, minutes, pred_bonus, actual_bonus` for every projected
+    """`ROW_COLS` (bar `variant`) for every projected
     player in GW `gw`, from a projection with as_of = gw - 1 on the cut silver (actuals 0 /
     minutes 0 if he did not play)."""
     as_of = gw - 1
@@ -281,13 +366,17 @@ def gw_rows(
     pred = predicted_points(res.frame, gw)
     act = actual_points(silver["player_gw"], gw)
     bonus = bonus_points(res.frame, silver["player_gw"], gw)
+    attack = attack_points(res.frame, silver["player_gw"], cut["players"], rules, params, gw)
     return (
         pred.join(act, on="player_id", how="left")
         .join(bonus, on="player_id", how="left")
+        .join(attack, on="player_id", how="left")
+        .join(selected_as_of(cut["player_gw"]), on="player_id", how="left")
         .with_columns(
             pl.col("actual").fill_null(0.0),
             pl.col("minutes").fill_null(0),
             pl.col("actual_bonus").fill_null(0.0),
+            pl.col("actual_attack").fill_null(0.0),
         )
         .with_columns(pl.lit(gw, dtype=pl.Int32).alias("gw"))
         .select(ROW_COLS[1:])

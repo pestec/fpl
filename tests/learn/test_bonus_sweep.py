@@ -36,6 +36,9 @@ def _rows(n_players: int = 40, gws=(6, 7, 8), seed: int = 0) -> pl.DataFrame:
                         "minutes": minutes.astype(np.int32),
                         "pred_bonus": scale * b,
                         "actual_bonus": actual_bonus,
+                        "pred_attack": np.zeros(n_players),
+                        "actual_attack": np.zeros(n_players),
+                        "selected": np.zeros(n_players),
                     }
                 )
             )
