@@ -9,19 +9,18 @@ reads the rule as "games 1..18 only" this is a one-line change (open question in
 
 Inputs: silver `players` (`yellow_cards`, `team_id`), silver `fixtures` (finished fixtures with
 `gw <= as_of_gw` give the club's games played; postponed games that were not played do not count),
-the run's `projections` (per player and fixture), and optionally silver `player_gw`.
+the run's `projections` (per player and fixture), and silver `player_gw` (required: the as-of
+yellow count and the trigger GW both come from it, so a replay at an earlier `as_of_gw` never sees
+later cards; silver `players.yellow_cards` is the latest snapshot and is not used).
 
 Per player:
-- `yellow_cards_season`: silver players.yellow_cards (the latest bootstrap snapshot).
+- `yellow_cards_season`: sum of player_gw.yellow_cards over gw <= as_of_gw (0 with no rows).
 - `club_games_played`: finished fixtures of the club with `gw <= as_of_gw`.
 - `yellows_to_ban` = max(threshold - yellows, 0).
 - `banned_next_gw`: the player's ban is still to be served: he reached the threshold within the
   window (club game number <= deadline_game) **in the club's most recent played GW** (so the ban
-  falls on the club's next match). Without `player_gw` the history is unknown, so the fallback is
-  "yellows >= threshold and club_games_played <= deadline_game", which also flags bans already
-  served; the run step always passes `player_gw`. With `player_gw` the trigger GW is the first GW
-  (<= as_of_gw) where the cumulative yellows reach the threshold. Second bans (10 yellows) are not
-  modelled.
+  falls on the club's next match). The trigger GW is the first GW (<= as_of_gw) where the
+  cumulative yellows reach the threshold. Second bans (10 yellows) are not modelled.
 - `p_ban_next_gw`: 1.0 if `banned_next_gw`; else the probability that the player reaches the
   threshold in the matches of `target_gw` whose club game number (played + 1, +2 for a double GW,
   ordered by kickoff) is <= `deadline_game`. Each match: `q = p_available * (p60 + p1_59) *
@@ -102,7 +101,7 @@ def card_risk(
     as_of_gw: int,
     target_gw: int,
     rules: dict,
-    player_gw: pl.DataFrame | None = None,
+    player_gw: pl.DataFrame,
 ) -> pl.DataFrame:
     """One row per player in `players`, sorted by player_id; see the module docstring."""
     cfg = rules["cards"]
@@ -112,7 +111,13 @@ def card_risk(
     games = _club_games(fixtures, as_of_gw)
     played = dict(games.group_by("club_id").len().iter_rows())
     last_gw = dict(games.group_by("club_id").agg(pl.col("gw").max()).iter_rows())
-    trigger = _trigger_gw(player_gw, as_of_gw, threshold) if player_gw is not None else {}
+    trigger = _trigger_gw(player_gw, as_of_gw, threshold)
+    seen = (
+        player_gw.filter(pl.col("gw") <= as_of_gw)
+        .group_by("player_id")
+        .agg(pl.col("yellow_cards").sum())
+    )
+    yellows_asof = dict(seen.iter_rows())
 
     def games_through(club: int, gw: int) -> int:
         return games.filter(pl.col("club_id") == club, pl.col("gw") <= gw).height
@@ -134,15 +139,11 @@ def card_risk(
     match_q = dict(zip(nxt["player_id"].to_list(), nxt["q"].to_list(), strict=True))
 
     rows = []
-    for pid, club, yellows in (
-        players.sort("player_id").select("player_id", "team_id", "yellow_cards").iter_rows()
-    ):
+    for pid, club in players.sort("player_id").select("player_id", "team_id").iter_rows():
         n_played = int(played.get(club, 0))
-        if player_gw is None:
-            banned = yellows >= threshold and n_played <= deadline
-        else:
-            t = trigger.get(pid)
-            banned = t is not None and t == last_gw.get(club) and games_through(club, t) <= deadline
+        yellows = int(yellows_asof.get(pid, 0))
+        t = trigger.get(pid)
+        banned = t is not None and t == last_gw.get(club) and games_through(club, t) <= deadline
         to_ban = max(threshold - yellows, 0)
         if banned:
             p_ban = 1.0

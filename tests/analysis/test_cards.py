@@ -58,8 +58,15 @@ def projections(fx: pl.DataFrame, target_gw: int, pids, yp: float = 0.2, **kw) -
     )  # fmt: skip
 
 
+def early(*rows: tuple[int, int]) -> pl.DataFrame:
+    """History with each (player_id, yellows) total booked in GW1 (never the latest GW)."""
+    return pgw([(pid, 1, y) for pid, y in rows])
+
+
 def run(played, yellows, *, target_gw=None, double=False, yp=0.2, player_gw=None, **kw):
     target_gw = target_gw or played + 1
+    if player_gw is None:
+        player_gw = early((10, yellows))
     fx = fixtures(played, target_gw, double)
     proj = projections(fx, target_gw, [10], yp, **kw)
     out = card_risk(
@@ -88,7 +95,7 @@ def test_appearance_probability_scales_it() -> None:
 
 
 def test_fifth_yellow_means_banned() -> None:
-    r = run(played=10, yellows=5)  # no player_gw: fallback
+    r = run(played=10, yellows=5, player_gw=pgw([(10, 10, 5)]))  # all in the latest GW
     assert r["banned_next_gw"] and r["p_ban_next_gw"] == 1.0 and r["yellows_to_ban"] == 0
 
 
@@ -104,15 +111,21 @@ def test_deadline_game_boundary() -> None:
     assert r["p_ban_next_gw"] == 0.0 and not r["banned_next_gw"]
     # double GW straddling the deadline: only game 19 counts
     assert run(18, 4, double=True, yp=0.2)["p_ban_next_gw"] == pytest.approx(0.2)
-    assert run(30, 5)["banned_next_gw"] is False  # fallback: club past 19 games
+    assert run(30, 5)["banned_next_gw"] is False  # booked long ago, ban served
 
 
 def test_blank_gw_and_missing_projection() -> None:
     fx = fixtures(10, 20)  # the club's next fixture is in GW20; target GW 12 is a blank
-    out = card_risk(players((10, 4), (11, 4)), fx, projections(fx, 20, [10]), 11, 12, RULES)
+    out = card_risk(
+        players((10, 4), (11, 4)), fx, projections(fx, 20, [10]), 11, 12, RULES,
+        early((10, 4), (11, 4)),
+    )  # fmt: skip
     assert out["p_ban_next_gw"].to_list() == [0.0, 0.0]
     fx = fixtures(10, 11)  # player 11 has no projection rows
-    out = card_risk(players((10, 4), (11, 4)), fx, projections(fx, 11, [10]), 10, 11, RULES)
+    out = card_risk(
+        players((10, 4), (11, 4)), fx, projections(fx, 11, [10]), 10, 11, RULES,
+        early((10, 4), (11, 4)),
+    )  # fmt: skip
     assert out["p_ban_next_gw"].to_list() == [pytest.approx(0.2), 0.0]
 
 
@@ -143,7 +156,24 @@ def test_served_ban_is_not_reported_with_history() -> None:
 def test_every_player_gets_a_row_sorted_by_id() -> None:
     fx = fixtures(10, 11)
     out = card_risk(
-        players((12, 4), (10, 0), (11, 2)), fx, projections(fx, 11, [10]), 10, 11, RULES
-    )
+        players((12, 4), (10, 0), (11, 2)), fx, projections(fx, 11, [10]), 10, 11, RULES,
+        early((12, 4), (11, 2)),
+    )  # fmt: skip
+    assert out["yellow_cards_season"].to_list() == [0, 2, 4]  # no history rows -> 0
     assert out["player_id"].to_list() == [10, 11, 12]
     assert out.schema["p_ban_next_gw"] == pl.Float64 and out.schema["banned_next_gw"] == pl.Boolean
+
+
+def test_as_of_gw_ignores_later_yellows() -> None:
+    # 4 yellows by GW8, the 5th only in GW10; players.yellow_cards (latest build) says 5
+    hist = pgw([(10, g, 1) for g in (2, 4, 6, 8, 10)])
+    fx = fixtures(10, 11)
+    proj = projections(fx, 11, [10])
+    out = card_risk(players((10, 5)), fx, proj, 10, 11, RULES, hist).to_dicts()[0]
+    assert out["yellow_cards_season"] == 5 and out["banned_next_gw"]
+    # replay at as_of 9: club played 9 finished GWs; the GW10 yellow does not exist yet
+    fx9 = fixtures(9, 10)
+    proj9 = projections(fx9, 10, [10], yp=0.2)
+    out = card_risk(players((10, 5)), fx9, proj9, 9, 10, RULES, hist).to_dicts()[0]
+    assert out["yellow_cards_season"] == 4 and not out["banned_next_gw"]
+    assert out["yellows_to_ban"] == 1 and out["p_ban_next_gw"] == pytest.approx(0.2)
