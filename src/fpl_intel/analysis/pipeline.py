@@ -2,7 +2,7 @@
 
 Team-agnostic; runs after `project` (it reads the run's staged `projections`) in the projection
 run that `make sim` creates. Inputs: silver `top100_picks`, `players`, `fixtures`, `player_gw`
-and the latest bronze bootstrap-static `total_players` (the price-watch owners denominator).
+and silver `gameweeks.total_players` (the price-watch owners denominator). Gold reads silver only.
 """
 
 from __future__ import annotations
@@ -12,10 +12,8 @@ import polars as pl
 from fpl_intel.analysis.cards import card_risk
 from fpl_intel.analysis.prices import price_watch
 from fpl_intel.analysis.template import template
-from fpl_intel.ingest.bronze import latest_file
 from fpl_intel.paths import silver_dir
 from fpl_intel.sim.pipeline import staged_table
-from fpl_intel.transform.context import read_json
 from fpl_intel.transform.gold import provenance
 from fpl_intel.transform.gold.runs import GoldError, RunContext
 
@@ -31,14 +29,11 @@ def read_silver(name: str) -> pl.DataFrame:
 
 
 def total_players() -> int:
-    """`total_players` of the latest bronze bootstrap-static snapshot."""
-    found = latest_file("bootstrap-static.json")
-    if found is None:
-        raise GoldError("bronze bootstrap-static.json not found (run `make ingest` first)")
-    value = read_json(found[1]).get("total_players")
-    if not isinstance(value, int) or value < 1:
-        raise GoldError(f"bootstrap-static total_players is not a positive int: {value!r}")
-    return value
+    """`total_players` from silver gameweeks (one value, taken from the bootstrap snapshot)."""
+    values = read_silver("gameweeks")["total_players"].drop_nulls().unique().to_list()
+    if len(values) != 1 or values[0] < 1:
+        raise GoldError(f"silver gameweeks total_players must be one positive value: {values!r}")
+    return int(values[0])
 
 
 def analysis(run: RunContext) -> None:

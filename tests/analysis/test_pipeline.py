@@ -65,8 +65,11 @@ def test_any_as_of_gw_runs(bronze) -> None:
     assert read_gold("card_risk", run_id=run.run_id).height > 0
 
 
-def test_total_players_comes_from_bronze_bootstrap(bronze) -> None:
-    assert pipeline.total_players() > 1_000
+def test_total_players_comes_from_silver(bronze) -> None:
+    build_silver()
+    gws = pl.read_parquet(silver_dir() / "gameweeks.parquet")
+    assert gws["total_players"].n_unique() == 1 and gws["total_players"].null_count() == 0
+    assert pipeline.total_players() == gws["total_players"][0] > 1_000
 
 
 def test_missing_silver_fails_loudly(bronze) -> None:
