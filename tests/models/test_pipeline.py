@@ -108,6 +108,23 @@ def test_availability_is_recorded_on_gold_runs(data) -> None:
     assert row["availability_snapshot"] in prices["snapshot_date"].to_list()
 
 
+def test_live_run_uses_params_v2_with_full_bonus(data) -> None:
+    """ADR 0002 (P0): a live projection reads the champion params as they stand, version 2 with
+    bonus.scale 1; the GW13 scale-0 profile lives only in `reference_check`. Pinned: the next
+    params version bump updates this test with its evidence."""
+    from fpl_intel.models.config import load_params
+
+    params = load_params()
+    assert (str(params["version"]), params["bonus"]["scale"]) == ("2", 1)
+    run = run_project()
+    row = read_runs().filter(pl.col("run_id") == run.run_id).row(0, named=True)
+    assert row["params_version"] == "2"
+    proj = read_gold("projections", run_id=run.run_id)
+    assert (proj["pts_bonus"] > 0).any()
+    played = proj.filter(pl.col("bonus_per90") > 0)
+    assert played.height > 0 and (played["pts_bonus"] > 0).any()
+
+
 def test_model_versions_come_from_the_modules() -> None:
     from fpl_intel.models import player_points
     from fpl_intel.models import team_strength as ts
