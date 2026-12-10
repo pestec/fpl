@@ -138,6 +138,7 @@ every replayed GW (same projections, same constraints); report the differences.
 - **Q-P3-2 Chip call:** v1 values each chip and recommends a GW, but never stacks chips inside a
   transfer plan (no "WC in GW16, then BB in GW17" paths). Is that OK for phase 3?
 - M1/M2/M3 (multi-team plan §13) stay open; phase 3 does not depend on them.
+- **2026-12-10 (owner): Q-P3-1 yes, Q-P3-2 yes**, as written above.
 
 ## Status
 - 2026-12-10: plan and contract v0.1 written. Code delegation is waiting on the broken
