@@ -21,9 +21,15 @@ run with the same seed and n_sims.
 rows: per-sim points SD / sqrt(n_sims) for the mean, binomial for haul/blank; null for the
 deterministic fixture rates and for the XI). The phase-2 gate is `gate_verdict` (see there).
 
+**Repro profile** (`REPRO_OVERRIDES`, docs/decisions/0002-bonus-in-live-projections.md): the GW13
+reference has no bonus in its means, so the reproduction runs the champion params with
+``bonus.scale: 0`` applied in memory; live projections keep the champion's full bonus (params v2).
+`reference_check(profile=None)` runs the params as given (the hold-out does, so each variant is
+scored on its own bonus scale).
+
 **Report only:** the harness never tunes or writes params. A `params_override`
-(``{"bonus.scale": 0.25}``, existing keys only) is applied to an in-memory copy for what-if
-reporting.
+(``{"bonus.scale": 0.25}``, existing keys only) is applied on top of the profile, to an in-memory
+copy, for what-if reporting.
 
 CLI::
 
@@ -62,6 +68,9 @@ DEFAULT_REFERENCE = REPO_ROOT / "tests" / "fixtures" / "reference" / "gw13.yaml"
 DEFAULT_N_SIMS = 6000  # the reference's "6,000 runs"
 GAME_CONFIG_FILE = "game_config.json"
 TOLERANCE = 0.05  # "within ~5 %" (docs/phases.md); the gate itself is `gate_verdict` below
+# The GW13 reproduction profile (ADR 0002): the reference means carry no bonus. Applied in memory
+# on top of the champion params by `reference_check` / `make repro`, never written to params.yaml.
+REPRO_OVERRIDES: dict[str, Any] = {"bonus.scale": 0}
 
 TABLE_SCHEMA: dict[str, pl.DataType] = {
     "item": pl.Utf8,
@@ -307,18 +316,22 @@ def reference_check(
     params_override: Mapping[str, Any] | None = None,
     reference: Mapping[str, Any] | None = None,
     game_config: Mapping[str, Any] | None = None,
+    profile: Mapping[str, Any] | None = REPRO_OVERRIDES,
 ) -> tuple[pl.DataFrame, ModelRun]:
     """(model-vs-reference table, the model run) for the reference's target GW.
 
     `silver`: a table mapping or a directory (its `game_config.json`, if any, feeds the
     game-config check unless `game_config` is given). `params` / `rules` default to the champion
-    files; `seed` to `config/team.yaml: sim.seed`. `params_override` is applied in memory only.
+    files; `seed` to `config/team.yaml: sim.seed`. `profile` (default `REPRO_OVERRIDES`, the
+    GW13 reproduction definition; None = the params as given) and then `params_override` are
+    applied to an in-memory copy only.
     """
     if isinstance(silver, str | Path):
         game_config = game_config if game_config is not None else load_game_config(Path(silver))
         silver = load_silver_dir(Path(silver))
     reference = load_reference() if reference is None else reference
-    params = apply_override(load_params() if params is None else params, params_override)
+    params = load_params() if params is None else params
+    params = apply_override(apply_override(params, profile), params_override)
     rules = load_rules() if rules is None else rules
     seed = int(load_team_config()["sim"]["seed"]) if seed is None else seed
     run = run_model(
@@ -400,8 +413,8 @@ def gate_verdict(table: pl.DataFrame, *, n_sims: int = DEFAULT_N_SIMS) -> GateVe
     1 %). They are reported in percentage points, with a note counting the players outside
     2 x sqrt(2) x binomial se + 0.5 pp (reference rounding), so a shape mismatch stays visible.
 
-    Noise measured (T6b, champion params v1, extract, 6,000 sims, seeds 13 and 1-4): the
-    analytic `se` of a player's mean is 0.029-0.055 pts = 0.77-1.43 % of the reference, and the
+    Noise measured (T6b, params v1 = the repro profile, extract, 6,000 sims, seeds 13 and 1-4):
+    the analytic `se` of a player's mean is 0.029-0.055 pts = 0.77-1.43 % of the reference, and the
     5-seed SD of the mean agrees (0.016-0.098 pts; a 5-sample SD is itself ~35 % uncertain). So
     the per-player cap is 7.3-9.2 % (Egan, the lowest mean, is the widest). Across the 5 seeds
     the 15-player mean |% error| is 3.91-4.22 % and the XI mean 56.61-56.96. The verdict is
@@ -542,7 +555,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="append",
         default=[],
         metavar="KEY=VALUE",
-        help="in-memory params override for what-if reporting, e.g. bonus.scale=0.25",
+        help="in-memory params override for what-if reporting, e.g. bonus.scale=0.25 "
+        "(applied on top of the repro profile)",
     )
     args = ap.parse_args(argv)
     override = parse_override(args.overrides)
@@ -559,7 +573,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     print()
     print(
         f"silver {args.silver} | n_sims {args.sims} | seed {seed} | "
-        f"override {override or 'none (champion params)'} | "
+        f"params v{load_params()['version']} + repro profile {REPRO_OVERRIDES} | "
+        f"override {override or 'none'} | "
         f"{run.checked_matches} player-matches pass the scoring check | {run.seconds:.1f} s"
     )
     for line in summary_lines(table):

@@ -236,7 +236,10 @@ def reference_players(
     out = []
     for arm in arms:
         vp = ho.variant_params(params, arm)
-        table, _ = reference_check(extract, params=vp, rules=rules, seed=seed, n_sims=n_sims)
+        # profile=None: each arm runs its own params (bonus 1), not the GW13 repro profile.
+        table, _ = reference_check(
+            extract, params=vp, rules=rules, seed=seed, n_sims=n_sims, profile=None
+        )
         as_of = int(extract["player_gw"]["gw"].max())
         rates = player_attack_rates(extract["player_gw"], as_of, vp).join(ids, on="player_id")
         for name in names:

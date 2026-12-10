@@ -6,8 +6,17 @@
 # Changelog:
 #   0 (2026-12-02) docs/PLAN.md starting values.
 #   1 (2026-12-03, T6b) bonus.scale 1.0 -> 0 (owner); player_attack.share_denominator team_strength.
-version: 1
-updated: 2026-12-03
+#   2 (2026-12-10, P0) bonus.scale 0 -> 1 for live projections (owner, option 2 of
+#     docs/decisions/0002-bonus-in-live-projections.md). Evidence, bonus0 vs scale 1 (90 % CI):
+#     T6a hold-out GW6-12: sq err on 60+ min +0.141 [+0.020, +0.261], top-20
+#     -0.293 [-0.493, -0.079], bias -0.434 -> -0.615. RB-002 hold-out GW6-14
+#     (docs/research/results/RB-002.md): sq err on 60+ min +0.126 [+0.028, +0.229], top-20
+#     -0.167 [-0.383, +0.067], |bias| worse on all and 60+ min. Scale 1 wins on squared error,
+#     bias and decisions. Scale 0 survives only as the GW13 repro profile
+#     (`reference_check.REPRO_OVERRIDES`). Version 2 also includes the `optimise:` block (T2,
+#     neutral values; no projection change).
+version: 2
+updated: 2026-12-10
 source: "docs/PLAN.md - What the current model uses"
 
 team_strength:
@@ -58,13 +67,15 @@ defensive_contribution:
   threshold_def: 10
   threshold_mid_fwd: 12
 
-# Expected bonus added to xpts / sim means (0 = none). 0 is the owner's reproduction definition
-# (2026-12-03): the GW13 reference has no bonus in its means. NOT a champion/challenger win: on the
-# T6a hold-out (GW6-12, docs/progress.md "T6a merged") MAE improves (abs err -0.044, 90 % CI
-# [-0.056, -0.032]) but squared error on 60+ min (+0.142 [+0.020, +0.263]), bias (-0.435 -> -0.616)
-# and top-20 decision quality (-0.243 [-0.486, -0.000]) get worse. Full bonus is a phase-4 challenger.
+# Expected bonus added to xpts / sim means (0 = none). 1 = full per-player bonus/90 (params v2,
+# docs/decisions/0002-bonus-in-live-projections.md): on the T6a hold-out (GW6-12, docs/progress.md
+# "T6a merged") scale 0 had lower MAE (abs err -0.044 [-0.056, -0.032]) only because MAE rewards
+# under-prediction of right-skewed points; it was worse on squared error on 60+ min
+# (+0.142 [+0.020, +0.263]), bias (-0.435 -> -0.616) and top-20 decision quality
+# (-0.243 [-0.486, -0.000]). The GW13 reference has no bonus in its means, so `make repro` applies
+# scale 0 in code (`reference_check.REPRO_OVERRIDES`), not here. Next challenger: RB-002 (BPS model).
 bonus:
-  scale: 0
+  scale: 1
 
 sim:
   haul_min_pts: 10         # haul = player scores >= this in a GW (chat-model value)

@@ -42,7 +42,7 @@ def test_window_arms_set_window_and_bonus_one_whatever_the_params(params) -> Non
 
 
 def test_existing_variants_unchanged(params) -> None:
-    for name in ("champion", "v0", "bonus1", "bonus05", "bonus0", "denom_pa"):
+    for name in ("champion", "v0", "v1", "bonus1", "bonus05", "bonus025", "bonus0", "denom_pa"):
         assert "window" not in ho.variant_params(params, name)["player_attack"]
 
 
@@ -239,21 +239,24 @@ def test_sweep_on_extract_is_deterministic(silver12, params, rules) -> None:
             v["pred"] - v["pred_attack"], base["pred"] - base["pred_attack"], atol=1e-9
         )
         assert not np.allclose(v["pred_attack"], base["pred_attack"])
-    # base (blend, bonus 1) equals the existing bonus1 arm
+    # base (blend, bonus 1) equals the existing bonus1 arm, and the champion under params v2
+    assert params["version"] == 2 and params["bonus"]["scale"] == 1
     ref = ho.holdout(
         silver12,
         [12],
         params=params,
         rules=rules,
-        variants=("base", "bonus1"),
+        variants=("base", "bonus1", "champion"),
         baseline="base",
         n_boot=10,
         reference_sims=None,
     ).rows
-    np.testing.assert_array_equal(
-        ref.filter(pl.col("variant") == "base").sort("player_id")["pred"].to_numpy(),
-        ref.filter(pl.col("variant") == "bonus1").sort("player_id")["pred"].to_numpy(),
-    )
+    base_pred = ref.filter(pl.col("variant") == "base").sort("player_id")["pred"].to_numpy()
+    for other in ("bonus1", "champion"):
+        np.testing.assert_array_equal(
+            base_pred,
+            ref.filter(pl.col("variant") == other).sort("player_id")["pred"].to_numpy(),
+        )
 
 
 def test_cli_prints_and_writes_only_out(silver12, tmp_path, capsys, monkeypatch) -> None:
