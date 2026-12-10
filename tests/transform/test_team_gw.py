@@ -153,3 +153,37 @@ def test_skipped_while_dependencies_missing() -> None:
     with pytest.raises(NotImplementedError, match="fixtures"):
         team_gw.build(BuildContext(tables={"player_gw": _tables()["player_gw"]}))
     assert list(SILVER_TABLES).index("team_gw") > list(SILVER_TABLES).index("player_gw")
+
+
+def test_warns_about_team_matches_built_from_fewer_than_11_players(bronze, caplog) -> None:
+    import logging
+
+    with caplog.at_level(logging.WARNING, logger="fpl_intel.silver"):
+        build_silver()
+    recs = [r for r in caplog.records if "team_gw" in r.getMessage()]
+    tg = read("team_gw")
+    short = tg.filter(pl.col("n_players") < 11)
+    assert short.height > 0  # recorded fixtures hold only a few players per match
+    assert len(recs) == 1
+    msg = recs[0].getMessage()
+    assert f"{short.height} of {tg.height}" in msg
+    assert "fewer than 11 players" in msg
+    assert recs[0].name == "fpl_intel.silver" and recs[0].levelno == logging.WARNING
+    assert tg.height > 0  # a warning, not a failure: the table was built
+
+
+def test_warn_incomplete_lists_only_short_team_matches(caplog) -> None:
+    import logging
+
+    from fpl_intel.transform.silver.team_gw import warn_incomplete
+
+    tg = pl.DataFrame(
+        {"team_id": [1, 2], "fixture_id": [5, 5], "gw": [1, 1], "n_players": [11, 14]}
+    )
+    with caplog.at_level(logging.WARNING, logger="fpl_intel.silver"):
+        assert warn_incomplete(tg) == 0
+        assert caplog.records == []
+        assert warn_incomplete(tg.with_columns(n_players=pl.Series([10, 14], dtype=pl.Int32))) == 1
+    assert len(caplog.records) == 1
+    assert "team 1 fixture 5 (GW1, 10 players)" in caplog.records[0].getMessage()
+    assert "team 2" not in caplog.records[0].getMessage()

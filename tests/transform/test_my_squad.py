@@ -382,7 +382,7 @@ def test_combined_build_with_real_player_gw(bronze) -> None:
     first = build_silver()
     assert set(first) == {
         "teams", "gameweeks", "players", "fixtures", "prices_daily", "player_gw",
-        "team_gw", "my_entry_gw", "my_squad", "top100_picks",
+        "team_gw", "my_entry_gw", "my_squad", "entries", "top100_picks",
     }  # fmt: skip
     assert {k: (v.rows, v.sha256) for k, v in first.items() if k in CORE_FINGERPRINTS} == (
         CORE_FINGERPRINTS

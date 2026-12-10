@@ -9,8 +9,9 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import json
-from collections.abc import Callable
-from dataclasses import dataclass
+import re
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
@@ -20,7 +21,8 @@ from fpl_intel.paths import bronze_dir
 
 RUN_TS_FORMAT = "%Y%m%dT%H%M%SZ"
 MANIFEST_NAME = "manifest.json"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+_TEAM_FILE = re.compile(r"^entry/(\d+)/")
 
 
 def format_ts(moment: datetime) -> str:
@@ -46,13 +48,19 @@ class BronzeRun:
         mode: str,
         team_id: int | None = None,
         *,
+        team_ids: Sequence[int] | None = None,
         now: Callable[[], datetime] = _now,
     ) -> None:
         self.source = source
         self.gw = gw
         self.run_ts = run_ts
         self.mode = mode
-        self.team_id = team_id
+        # `team_ids` = teams this run fetches; `team_id` (the v1 field) = the first of them. A bare
+        # `team_id` (v1 call style) means `team_ids=[team_id]`.
+        if team_ids is None:
+            team_ids = [] if team_id is None else [team_id]
+        self.team_ids = [int(t) for t in team_ids]
+        self.team_id = self.team_ids[0] if self.team_ids else team_id
         self._now = now
         self.path = bronze_dir() / source / f"{gw:02d}" / run_ts
         self.files: list[dict] = []
@@ -96,6 +104,7 @@ class BronzeRun:
             "run_ts": self.run_ts,
             "gw": self.gw,
             "team_id": self.team_id,
+            "team_ids": self.team_ids,
             "started_at": _iso(self._started_at),
             "finished_at": _iso(self._now()),
             "complete": not self.errors,
@@ -127,6 +136,15 @@ class RunInfo:
     complete: bool
     path: Path
     files: set[str]
+    team_ids: list[int] = field(default_factory=list)
+
+
+def manifest_team_ids(manifest: dict) -> list[int]:
+    """Teams a run fetched: `team_ids` (schema v2), else `[team_id]` (schema v1, or none)."""
+    if "team_ids" in manifest:
+        return [int(t) for t in manifest["team_ids"]]
+    team_id = manifest.get("team_id")
+    return [] if team_id is None else [int(team_id)]
 
 
 def list_runs(source: str = "fpl") -> list[RunInfo]:
@@ -143,6 +161,7 @@ def list_runs(source: str = "fpl") -> list[RunInfo]:
                 complete=bool(manifest["complete"]),
                 path=manifest_path.parent,
                 files={f["path"] for f in manifest["files"]},
+                team_ids=manifest_team_ids(manifest),
             )
         )
     return sorted(runs, key=lambda r: (r.run_ts, r.gw))
@@ -166,3 +185,19 @@ def latest_files_glob(pattern: str, source: str = "fpl") -> dict[str, tuple[RunI
             if fnmatch.fnmatchcase(rel, pattern):
                 out[rel] = (run, run.path / rel)
     return dict(sorted(out.items()))
+
+
+def team_files(source: str = "fpl") -> dict[int, set[str]]:
+    """Every team id with a stored `entry/{id}/...` file -> its relative paths (all runs)."""
+    out: dict[int, set[str]] = {}
+    for run in list_runs(source):
+        for rel in run.files:
+            match = _TEAM_FILE.match(rel)
+            if match:
+                out.setdefault(int(match.group(1)), set()).add(rel)
+    return dict(sorted(out.items()))
+
+
+def teams_in_bronze(source: str = "fpl") -> list[int]:
+    """Team ids with a stored `entry/{id}/history.json`, ascending."""
+    return [tid for tid, rels in team_files(source).items() if f"entry/{tid}/history.json" in rels]

@@ -57,9 +57,10 @@ def test_manifest_contents_and_sha256(data_dir) -> None:
     with BronzeRun("fpl", 13, "20261202T070000Z", "full", 312597) as run:
         run.write("bootstrap-static.json", resp(raw))
     manifest = json.loads((run.path / "manifest.json").read_text())
-    assert manifest["schema_version"] == 1
+    assert manifest["schema_version"] == 2
     assert manifest["complete"] is True
     assert manifest["gw"] == 13 and manifest["team_id"] == 312597 and manifest["mode"] == "full"
+    assert manifest["team_ids"] == [312597]  # a bare team_id (v1 call style) is team_ids=[id]
     assert manifest["started_at"] == "2026-12-02T07:00:00Z"
     entry = manifest["files"][0]
     assert entry["path"] == "bootstrap-static.json"

@@ -9,6 +9,7 @@ squad:
   starting_xi: 11
   formation_min: {GKP: 1, DEF: 3, MID: 2, FWD: 1}
   formation_max: {GKP: 1, DEF: 5, MID: 5, FWD: 3}
+  captain_multiplier: 2             # captain's points x2; the vice gets it if the captain doesn't play
 
 transfers:
   free_per_gw: 1
@@ -29,3 +30,57 @@ chips:
   first_set_expires_after_gw: 19
   # Free Hit, Wildcard, Bench Boost, Triple Captain - one of each per half-season
   names: [freehit, wildcard, bboost, 3xc]
+
+# Points per event (FPL API `bootstrap-static` -> `game_config.scoring`), copied verbatim from
+# tests/fixtures/fpl/api/bootstrap-static.json, season 2026-27. Per-position values are maps.
+# Every projection run compares the bootstrap that silver was built from with this section and
+# fails on any difference (fpl_intel.models.scoring.check_game_config), so a rule change is
+# caught at the start of a season. Zero-valued keys are kept so a newly scored event is caught too.
+scoring:
+  long_play: 2
+  short_play: 1
+  goals_conceded: {DEF: -1, FWD: 0, GKP: -1, MID: 0}
+  saves: 1
+  goals_scored: {DEF: 6, FWD: 4, GKP: 10, MID: 5}
+  assists: 3
+  clean_sheets: {DEF: 4, FWD: 0, GKP: 4, MID: 1}
+  penalties_saved: 5
+  penalties_missed: -2
+  yellow_cards: -1
+  red_cards: -3
+  own_goals: -2
+  bonus: 1
+  bps: 0
+  influence: 0
+  creativity: 0
+  threat: 0
+  ict_index: 0
+  special_multiplier: 1
+  tackles: 0
+  clearances_blocks_interceptions: 0
+  recoveries: 0
+  defensive_contribution: {DEF: 2, FWD: 2, GKP: 0, MID: 2}
+  starts: 0
+  mng_goals_scored: {DEF: 0, FWD: 0, GKP: 0, MID: 0}
+  mng_clean_sheets: {DEF: 0, FWD: 0, GKP: 0, MID: 0}
+  mng_win: {DEF: 0, FWD: 0, GKP: 0, MID: 0}
+  mng_draw: {DEF: 0, FWD: 0, GKP: 0, MID: 0}
+  mng_loss: 0
+  mng_underdog_win: {DEF: 0, FWD: 0, GKP: 0, MID: 0}
+  mng_underdog_draw: {DEF: 0, FWD: 0, GKP: 0, MID: 0}
+  expected_assists: 0
+  expected_goal_involvements: 0
+  expected_goals_conceded: 0
+  expected_goals: 0
+
+# Thresholds the API does not publish (game_config has none of them). Values are FPL's published
+# rules; they are checked against data on every projection run: silver `player_gw` points are
+# rebuilt from the per-match stats with `scoring` + these thresholds + params
+# `defensive_contribution` thresholds, and any player-match whose rebuilt points differ from FPL's
+# `total_points` fails the run (fpl_intel.models.scoring.check_history). Live silver 2026-12-03,
+# GW1-12: 7,911 finished player-matches, 0 differences.
+scoring_thresholds:
+  long_play_minutes: 60          # appearance: `long_play` from this many minutes, else `short_play`
+  clean_sheet_minutes: 60        # clean sheet only for players on the pitch this long
+  saves_per_point: 3             # `saves` points per this many saves (floor)
+  goals_conceded_per_point: 2    # `goals_conceded` points per this many goals conceded (floor)

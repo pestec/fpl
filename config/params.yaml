@@ -1,8 +1,13 @@
 # Tunable model parameters. Versioned: bump `version` on every change and record
 # the backtest that justified it in docs/progress.md (or the experiment PR).
 # Starting values are the ones used for the GW10-13 recommendations (docs/PLAN.md).
-version: 0
-updated: 2026-12-02
+# Evidence for version 1: docs/progress.md "T6a merged" (hold-out GW6-12, reproduce with
+# `make holdout SILVER=<live silver> OUT=<scratch file>`) and `make repro` (GW13 reference).
+# Changelog:
+#   0 (2026-12-02) docs/PLAN.md starting values.
+#   1 (2026-12-03, T6b) bonus.scale 1.0 -> 0 (owner); player_attack.share_denominator team_strength.
+version: 1
+updated: 2026-12-03
 source: "docs/PLAN.md - What the current model uses"
 
 team_strength:
@@ -17,13 +22,50 @@ player_attack:
   season_weight: 0.50      # xG/90, xA/90 blend
   recent_weight: 0.50
   recent_window_gws: 6
+  # Club side of the xG/xA share: `team_strength` = club xG/xA per match blended with the
+  # team_strength weights/window (60/40, last 5), one club xG definition across the model;
+  # `player_attack` = the 50/50 last-6 blend above (T2a). T6a hold-out GW6-12: no detectable
+  # difference (abs err -0.000 +/- 0.001); with bonus 0 the GW13 reference player MAE goes
+  # 5.02 % -> 4.01 % (10/15 within 5 %). docs/progress.md "T6a merged".
+  share_denominator: team_strength
 
 minutes:
   window_gws: 6
+
+# Saves/90, bonus/90, DC hits/90 (T2b): the chat model's season / last-6 blend, as player_attack.
+player_rates:
+  season_weight: 0.50
+  recent_weight: 0.50
+  recent_window_gws: 6
+
+# Availability (T2a). Next GW: chance_of_playing_next_round / 100 when FPL gives one, else the
+# status value below. Later GWs: linear recovery from the next-GW value to 1.0, reaching 1.0
+# `recovery_gws[status]` GWs after the next one; statuses in `no_recovery` keep the next-GW value.
+# T2b (QA finding): recovery per status; `s` = 1 so a one-match ban is 0 next GW, then 1.0
+# (was 3 for every status, which spread a one-match ban over 3 GWs).
+availability:
+  status_prob:             # used only when chance_of_playing_next_round is null
+    a: 1.0                 # available
+    d: 0.5                 # doubtful (FPL normally sets 25/50/75)
+    i: 0.0                 # injured
+    s: 0.0                 # suspended
+    u: 0.0                 # unavailable (left club / on loan)
+    n: 0.0                 # not eligible (e.g. loanee v parent club)
+  recovery_gws: {a: 3, d: 3, i: 3, s: 1, n: 3}   # every status_prob status not in no_recovery
+  no_recovery: [u]
 
 defensive_contribution:
   threshold_def: 10
   threshold_mid_fwd: 12
 
+# Expected bonus added to xpts / sim means (0 = none). 0 is the owner's reproduction definition
+# (2026-12-03): the GW13 reference has no bonus in its means. NOT a champion/challenger win: on the
+# T6a hold-out (GW6-12, docs/progress.md "T6a merged") MAE improves (abs err -0.044, 90 % CI
+# [-0.056, -0.032]) but squared error on 60+ min (+0.142 [+0.020, +0.263]), bias (-0.435 -> -0.616)
+# and top-20 decision quality (-0.243 [-0.486, -0.000]) get worse. Full bonus is a phase-4 challenger.
 bonus:
-  scale: 1.0
+  scale: 0
+
+sim:
+  haul_min_pts: 10         # haul = player scores >= this in a GW (chat-model value)
+  blank_max_pts: 2         # blank = player scores <= this in a GW (chat-model value)

@@ -64,6 +64,15 @@ def test_write_leaves_only_final_dir_and_matching_manifest(bronze, data_dir) -> 
         assert pl.read_parquet(silver_dir() / f"{name}.parquet").height == fp.rows
 
 
+def test_gitkeep_survives_swap_and_rebuild_is_identical(bronze, data_dir) -> None:
+    silver_dir().mkdir(parents=True, exist_ok=True)
+    (silver_dir() / ".gitkeep").touch()
+    first = build_silver()
+    assert (silver_dir() / ".gitkeep").exists()
+    assert build_silver() == first
+    assert (silver_dir() / ".gitkeep").exists()
+
+
 def test_fingerprints_unchanged_by_rebuild_over_existing_silver(bronze) -> None:
     first = build_silver()
     assert build_silver() == first

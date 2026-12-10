@@ -1,6 +1,6 @@
 # Contract — Silver layer
 
-Owner: backend-engineer · Phase 1 · Status: **v1.1b (2026-12-02)** — see §4 changelog
+Owner: backend-engineer · Phase 1 · Status: **v1.2 (2026-12-03)** — see §4 changelog
 Consumers: phase 2 models (`models/`, `sim/`), phase 3 optimisers/analysis, grading.
 
 ## 0. General rules
@@ -165,14 +165,14 @@ happen in the live API); rows are kept so the 2-rows invariant holds, and GW-lev
 This is the input for the phase 2 team-strength model ("per-fixture team xG/xGC summed from player
 match histories").
 
-### `my_entry_gw` — PK `gw` — source: latest `entry/{team_id}/history.json`
+### `my_entry_gw` — PK `(team_id, gw)` (v1.2) — source: latest `entry/{team_id}/history.json`
 `team_id Int32`, `gw Int32 (event)`, `points Int32`, `total_points Int32`, `rank Int32 (nullable)`,
 `overall_rank Int32`, `bank Int32` (tenths), `value Int32` (tenths, as reported by FPL),
 `event_transfers Int32`, `event_transfers_cost Int32`, `points_on_bench Int32`,
 `chip Utf8 (nullable)` (from `history.chips` where event = gw: `wildcard|freehit|bboost|3xc`), `bronze_run_ts`.
 **Checks:** PK unique; gw ascending without gaps from the entry's `started_event`.
 
-### `my_squad` — PK `player_id` — the squad as of the latest picks GW for `team.yaml: team_id`
+### `my_squad` — PK `(team_id, player_id)` (v1.2) — the squad as of the latest picks GW for `team.yaml: team_id`
 Source: latest `entry/{team_id}/picks/{gw}.json` for the max gw; if that gw's `active_chip ==
 "freehit"`, use the latest gw before it that is not a Free Hit (the squad reverts). Purchase prices from
 `transfers.json` + `element-summary`.
@@ -234,5 +234,21 @@ player_id ∈ players.
   includes unfinished matches (filter `fixture_finished`); missing element-summary / entry bronze
   raises; `my_squad` initial `purchase_gw = started_event`, Free Hit GWs from chips and every picks
   file, current club from `players.team_id`.
+- **v1.2 (2026-12-03)** — phase 2 T0b, QA PASS (multi-team): `my_entry_gw` PK `(team_id, gw)`,
+  `my_squad` PK `(team_id, player_id)`; `team_id` here = the FPL entry (clubs stay `teams.team_id` /
+  `club_id`); every check runs per team. New `entries` — PK `team_id`: `team_id` Int32, `team_name`
+  Utf8 (FPL team name only), `started_event` Int32, `last_picks_gw` Int32 (highest stored
+  `entry/{id}/picks/{gw}.json`, a Free Hit GW counts), `bronze_run_ts` Utf8; no personal fields.
+  The same team set in `entries`, `my_squad`, `my_entry_gw`. Teams built = every team with any file
+  under `entry/{id}/` (`team_files()`) whose bronze is complete (`entry.json`, `history.json`,
+  `transfers.json`, ≥ 1 picks file), plus the default team always; an incomplete non-default team is
+  skipped with a warning on `fpl_intel.silver`; a missing/incomplete default team raises. Each team
+  uses its own newest copy of each file. CLI `build [--team ID[,ID]]` asserts those teams are built
+  (exit 1, nothing written), bad id exit 2; `build_silver(data_dir=None, teams=None)`.
+  `report/data_access`: `my_squad(team_id=None)`, `my_entry_gw(team_id=None)`, `UnknownTeamError`.
+- **v1.1c (2026-12-03)** — phase 2 T0c, QA PASS: `fixtures` expects `n_teams // 2` fixtures per GW
+  (n from the `teams` table) instead of a literal 10; blank/double rule unchanged. The atomic silver
+  swap keeps a pre-existing `silver/.gitkeep` (not part of the manifest or fingerprints). Per-team
+  silver (PKs with `team_id`, `entries`) follows in v1.2 with T0b.
 - **v1.1a (2026-12-02)** — `top100_picks` entry-count check follows bronze v1.3 standings
   de-duplication: entries per gw = distinct entry ids in the run's standings, capped at `top_n`.

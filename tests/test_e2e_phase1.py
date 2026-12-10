@@ -27,6 +27,7 @@ EXPECTED_ROWS = {
     "team_gw": 240,
     "my_entry_gw": 13,
     "my_squad": 15,
+    "entries": 1,
     "top100_picks": 45,
 }
 

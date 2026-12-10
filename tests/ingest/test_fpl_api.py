@@ -227,7 +227,7 @@ def test_fixtures_failure_aborts_after_bootstrap(data_dir) -> None:
 
 
 def test_config_driven_ids(data_dir, monkeypatch) -> None:
-    monkeypatch.setattr(fpl_api, "load_team_id", lambda: 54837)
+    monkeypatch.setenv("FPL_TEAM_ID", "54837")  # the default team comes from the one resolver
     league_calls: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -250,8 +250,9 @@ def test_config_driven_ids(data_dir, monkeypatch) -> None:
     assert len([p for p in paths if p.startswith("top100/picks/")]) == 2  # top_n=2
 
 
-def test_team_id_read_from_team_yaml() -> None:
-    assert fpl_api.load_team_id() == TEAM
+def test_default_team_read_from_team_yaml(monkeypatch) -> None:
+    monkeypatch.delenv("FPL_TEAM_ID", raising=False)
+    assert fpl_api.teams_for_run("full") == [TEAM]
 
 
 def test_standings_paginate_until_top_n_or_no_next(data_dir) -> None:
@@ -309,10 +310,10 @@ def test_bronze_from_fixtures_helper(tmp_path) -> None:
 def test_cli_modes(data_dir, monkeypatch, capsys) -> None:
     calls = []
 
-    def fake_ingest(mode, client=None, now=None):
+    def fake_ingest(mode, client=None, now=None, team_ids=None):
         calls.append(mode)
         client, _ = make_client()
-        return real(mode, client=client, now=NOW)
+        return real(mode, client=client, now=NOW, team_ids=team_ids)
 
     real = fpl_api.ingest
     monkeypatch.setattr(fpl_api, "ingest", fake_ingest)
@@ -458,9 +459,9 @@ def test_malformed_standings_skips_top100_but_run_continues(data_dir, body) -> N
 def _cli(monkeypatch, handler=_serve):
     real = fpl_api.ingest
 
-    def fake(mode, client=None, now=None):
+    def fake(mode, client=None, now=None, team_ids=None):
         client, _ = make_client(handler)
-        return real(mode, client=client, now=NOW)
+        return real(mode, client=client, now=NOW, team_ids=team_ids)
 
     monkeypatch.setattr(fpl_api, "ingest", fake)
 
@@ -490,7 +491,7 @@ def test_cli_exit_1_aborted_no_traceback(data_dir, monkeypatch, capsys) -> None:
 
 
 def test_cli_exit_3_unexpected_exception_no_traceback(data_dir, monkeypatch, capsys) -> None:
-    def boom(mode, client=None, now=None):
+    def boom(mode, client=None, now=None, team_ids=None):
         raise RuntimeError("disk on fire")
 
     monkeypatch.setattr(fpl_api, "ingest", boom)

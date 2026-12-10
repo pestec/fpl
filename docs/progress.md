@@ -17,6 +17,453 @@ Template:
 
 ---
 
+## 2026-12-10 — Phase 3 — O1 done (live ingest + build) · hook fixed · P0, T1, T2 dispatched
+- O1 (ops-runner): `make ingest` exit 0, bronze `data/bronze/fpl/14/20261210T155742Z`, 901 files, 0
+  errors, 451 s; `make build` exit 0, 7 s, silver built_at 2026-12-10T16:05:25Z. Rows: teams 20,
+  gameweeks 38, players 679, fixtures 380, prices_daily 2031, player_gw 9267, team_gw 280,
+  my_entry_gw 14, my_squad 15, entries 1, top100_picks 3000. No BLANK/DOUBLE, no validation warnings.
+  Finished GWs 1–14; next **GW15, deadline 2026-12-12 13:30 UTC**. 312597 GW14: sum(now_cost) 1010,
+  sum(sell) 987, bank 23, FPL value 1031 (price moves since the GW14 snapshot; the known phase-2 item).
+  312597 made 1 free transfer (cost 0) in each of GW10–14, so T1 should derive **1 FT for GW15**.
+- Hook: the owner added `.claude/hooks/run_tests_if_code.py`; tech-lead tested it (docs path exit 0;
+  src path runs the fast suite, exit 0, 100 s while O1 was running) and committed it unchanged
+  (04ec2a3) so agent worktrees have it.
+- Dispatched in parallel, each in its own worktree: P0 (quant, params v2), T1 (backend, entry state +
+  schemas), T2 (quant, lineup + captain).
+
+## 2026-12-10 — Phase 3 — Started: plan + contract v0.1
+- `docs/tasks/phase-3.md` (O1, P0, R1, R2, T1–T10, gate) and `docs/contracts/gold-phase3.md` v0.1.
+- O1 (live `make ingest && make build`, ops-runner) dispatched; live silver stopped at GW13 (built 2026-12-03).
+- **Blocker for code tasks:** the owner's uncommitted `.claude/settings.json` change points the
+  PostToolUse Edit/Write hook at `python .claude/hooks/run_tests_if_code.py`, and that file does not exist.
+  Every Edit/Write by any agent now gets a blocking hook error (the edit itself lands). Code agents are
+  held until the owner adds the script or reverts the hook (tech-lead does not edit `.claude/`).
+- Owner questions: Q-P3-1 (FT rule interpretation), Q-P3-2 (no chip stacking inside plans in v1).
+
+## 2026-12-10 — Phase 2 — GATE ACCEPTED by the owner; Phase 3 starts
+- Owner decisions (relayed via fpl-strategist, recorded in `docs/decisions/open-questions.md`):
+  - **Q-S2 yes → ADR 0001:** gate accepted with the Barnes/Rogers attack-rate misses documented. The
+    strict xfail `test_reference_run_passes_the_gate` stays. The attack-rate question becomes research
+    brief **RB-001** (challenger vs held-out actual points, not vs the chat reference).
+  - **Q-S1 yes → ADR 0002:** live recommendations use **full bonus (`bonus.scale: 1`)**; scale 0 only
+    as the GW13 repro profile (`make repro` + reference test). Delivered as params **v2** through an
+    owner-approved PR (no merge by tech-lead), with a `make holdout` re-run recorded here.
+- Research backlog `docs/research/backlog.md`: dispatch RB-002 step 1 (bonus scale sweep on all
+  finished GWs) first, then RB-001.
+- Housekeeping found at gate acceptance:
+  - **T0 (team id as input) is already complete**: T0a 2be797c, T0c dd3ca3a, T0b df95fd4, all merged
+    in phase 2; its worktree no longer exists. Nothing to resume. Phase 3 builds on the per-team
+    silver/gold keys (decision runs are per `team_id`). M1/M2/M3 (multi-team-plan §13) stay open
+    with the owner; nothing in early phase 3 depends on them.
+  - `.claude/worktrees/agent-ac33ff574b150c91c`: kept (paused D2, uncommitted design files).
+  - `.claude/worktrees/qa-f1`: **not a registered git worktree** (no `.git`; `git worktree list` does
+    not show it). It is a plain copy of the repo from 2026-12-02 18:05 (QA's F1 review scratch), 540 MB,
+    mostly `.venv`; its `data/` holds only `.gitkeep`. No unique work found. Left in place; the owner
+    may delete it (tech-lead does not touch `.claude/`).
+  - Uncommitted `.claude/settings.json` change and `.claude/agents/fpl-strategist.md` are the owner's
+    and were not committed by tech-lead.
+
+## 2026-12-03 — Phase 2 — GATE reached (stopped for the owner)
+- Main at 0acf467. Gate runs by ops-runner on 39aeb19 (T6c, merged after, changes no model output:
+  QA showed `make repro` and `make holdout` identical on main and branch). Logs:
+  `scratchpad/gate/` (session-local).
+- **Same seed → identical output: PASS.** `make sim GW=13` twice: projection runs
+  `20261203T205620Z` / `20261203T205629Z-projection-gw13` and decision runs
+  `…205625Z` / `…205634Z-decision-gw13-t312597` have identical `sim_player` (3,983 rows),
+  `sim_hist` (88,146 + 773 rows), `sim_squad` (7 rows) and `inputs_hash`. `make repro` twice:
+  byte-identical.
+- **5,000 sims in reasonable time: PASS.** 5,000 sims × GW13–18 × all players in 0.2 s (sim step); `make
+  build` 8 s, `make project` 1 s, `make sim` 6–7 s end to end. `params_version` 1 on every run.
+- **GW13 within ~5 %: PARTIAL.** `gate_verdict` (seed 13, 6,000 sims, params v1):
+  fixture rates 2.08 % mean / 4.54 % max, 20/20 ✓; player-mean MAPE 4.01 % ✓; XI 56.96 v 57.7
+  (−1.3 %) ✓; per-player cap ✗ on **Barnes −10.0 %** and **Rogers −10.0 %** (caps 7.6 / 7.7 %; ~11
+  se of the mean; same on 5 seeds). Inputs at club level, minutes and cs match the reference; the gap
+  is each player's own attack rate (see T6b). Not tuned away; recorded as a strict xfail.
+- Live vs offline extract: XI 56.946 v 56.963; 15 players within 0.06 pts.
+- Tests: `make test` 657 passed, 1 skipped, 1 xfailed (the gate miss); lint green.
+- Known non-blocking items carried forward:
+  - **Bonus:** `bonus.scale` 0 is the owner's choice, not a backtest win; full bonus is a phase-4
+    challenger.
+  - **Sim log line:** the decision-run XI log prints xpts beside the sim mean, so the per-player
+    figures look inconsistent. QA: cosmetic only, the draws are identical. Relabel it.
+  - **`make test-fast`:** about 28 s, at the 30 s target.
+  - **Process-local sweep:** the `_tmp` sweep only cleans up after its own process.
+  - **Venue league averages:** venue-specific league averages are a challenger.
+  - **Injured players' share:** an injured player's share is reallocated to the rest of his club.
+  - **`my_squad` value check:** the GW13 squad value is 1029 v bank + sell (from the build log).
+  - **Unprojected players:** two players (676, 677) are missing from the availability snapshot.
+  - **`make help`:** breaks under sh.
+  - **Test reason string:** the `MISSES` reason should say "~11 se" (QA).
+- **Owner decision needed:** accept the gate with Barnes/Rogers documented, or investigate their
+  attack rates first (proposed as a phase-4 challenger: xG/xA window, finishing term).
+
+## 2026-12-03 — Phase 2 — T6c merged (QA follow-ups)
+- Branch / commits: `worktree-agent-a8d3711060e274051` (1356589, e86d2f4, 26ad4e0, 6745f09,
+  fa0785d), merged 0acf467. Worktree removed.
+- Agent(s): quant-researcher; qa-reviewer PASS.
+- What: extract size bound 100 KB; extract default path from `REPO_ROOT`; `holdout.py` documents its
+  residual leaks and drops `players.team_id` (guard refuses it); `models/console.utf8_stdout()` in
+  CLI `main()`s, so `make holdout` works on a cp1252 console; `MISSES` wording softened.
+- Evidence: `make repro` and `make holdout` (live) are identical on main and the branch.
+- Tests: 657 passed, 1 skipped, 1 xfailed; lint green.
+
+## 2026-12-03 — Phase 2 — T6b merged (params v1, gate verdict)
+- Branch / commits: `worktree-agent-a111cb71f1bdfa472` (062e47c, 516ce54, 96724a1, 5f6926f, WIP
+  49f50bf preserved by tech-lead at the turn limit) + finisher `worktree-agent-a65d445ec61176bb0`
+  (0b84e6c, d247076), merged 5b2b12d. Worktrees removed.
+- Agent(s): quant-researcher ×2; qa-reviewer PASS.
+- What: `config/params.yaml` **version 1**: `bonus.scale: 0` (owner's reproduction decision; comment
+  states it is not a backtest win, with the T6a numbers), `player_attack.share_denominator:
+  team_strength` (neutral on the hold-out, GW13 reference MAE 5.02 → 4.01 %). `gate_verdict` in
+  `models/reference_check.py`, printed by `make repro`: each fixture rate ≤ 5 %; player mean MAPE ≤ 5 %;
+  per-player cap 5 % + (2·√2·se + 0.005)/ref (Monte Carlo noise of model and reference + reference
+  rounding; not fitted to any player); XI ≤ 5 %; defined at ≥ 6,000 sims; haul/blank reported in pp,
+  not gated.
+- Evidence (`make repro`, seed 13, 6,000 sims, params v1): fixtures 2.08 % / max 4.54 %, 20/20;
+  player MAPE 4.01 %, max 10.04 %, 10/15 within 5 %; XI 56.96 v 57.7 (−1.3 %); haul 1.1 pp, blank
+  3.0 pp mean abs diff. **GATE: FAIL** on Barnes (5.53 v 6.15, −10.0 %, cap 7.6 %) and Rogers (4.91 v
+  5.46, −10.0 %, cap 7.7 %), same on 5 seeds. Per-player se 0.029–0.055 pts.
+- Misses (report only): club rates, minutes and cs match the reference; the gap is each player's own
+  attack rate (Rogers' last-6 xA/90 0.058 vs season 0.143; both outscore their xG). Season-only or
+  recent-only blends fix one and break the other; full bonus breaks Haaland/N.Jackson (+23–26 %).
+  The reference likely used a different xG/xA source/window, a finishing term or player bonus.
+  Others > 5 % within cap: Haaland −6.4 %, Egan +6.5 % (minutes), Van Hecke −5.0 %.
+- Hold-out under v1 (champion baseline): MAE 2.013, RMSE 2.947, bias −0.615, slope 0.593; v0 better on
+  60+ squared error and top-20 (+0.321 [0.079, 0.550]): the known bonus trade-off.
+- Tests: `make test` 651 passed, 1 skipped, 1 xfailed (`test_reference_run_passes_the_gate`,
+  strict); lint green.
+- Follow-ups → T6c: extract size bound, extract script path, holdout docstring leaks, `make holdout`
+  UnicodeEncodeError on a cp1252 console, soften "~8 se" to "≥5 se" (QA arithmetic).
+
+## 2026-12-03 — Phase 2 — T6a merged (hold-out backtest GW6–12)
+- Branch / commits: `worktree-agent-a07b338d1ebf39a30` (c423382, 6faae74), merged as 8160300.
+  Worktree removed.
+- Agent(s): quant-researcher (hit the 40-turn limit after committing both steps; tech-lead ran
+  lint, tests, `make holdout` and the default-unchanged check); qa-reviewer PASS.
+- What: `learn/holdout.py` + `make holdout` (read-only): target GW k in 6..12 projected as of k−1
+  with a leakage guard (`check_cut`: player_gw/team_gw cut, allow-listed fixture/player/gameweek
+  columns, neutral availability snapshot before GW k's deadline because live `prices_daily` starts
+  2026-12-02). Metrics MAE/RMSE/bias/calibration, paired bootstrap (player-GW and GW-block, 2,000,
+  90 %), top-20 decision metric. `player_attack.share_denominator` option in `attack.py`
+  (`player_attack` default = current; `team_strength` = 60/40 last-5 club xG blend), read with a
+  default in code, not yet in params. `make repro` identical on main and branch.
+- Evidence (live silver, 2,168 appearances, 1.8 s), variant − champion, 90 % CI:
+  - `bonus0`: abs err −0.044 [−0.056, −0.032] (better); sq err on 60+ +0.142 [+0.020, +0.263]
+    (worse); bias −0.435 → −0.616; top-20 actual −0.243 [−0.486, −0.000] (worse). **Not a
+    champion/challenger win**: MAE favours lower predictions; squared error, bias and decision
+    quality get worse.
+  - `bonus025`: abs err −0.035; top-20 −0.171 [−0.421, +0.114].
+  - `denom_ts`: no detectable difference on any metric (abs err −0.000 ± 0.001).
+  - GW13 reference player MAE: champion 12.27 %, bonus0 5.02 % (9/15), bonus025 4.00 % (10/15),
+    denom_ts 13.06 %, bonus0+denom_ts 4.01 % (10/15, max 10.04 %).
+- Caveats (QA): subsets condition on minutes > 0, so bias and slope are partly by construction;
+  fixture schedule and `players.team_id` are current, not as of the deadline (minor, to document);
+  top-20 rests on 7 GWs.
+- Tests: `make test` 643 passed, 1 skipped, 2 xfailed; lint green.
+
+## 2026-12-03 — Phase 2 — T5 merged (GW13 reproduction harness)
+- Branch / commits: `worktree-agent-ae69b36b8f8e7252c` (42abf12, 9087f31, 6413d86, aad3675),
+  merge on `main`. Worktree removed.
+- Agent(s): quant-researcher; qa-reviewer PASS (minor: tighten the extract size bound to ~100 KB;
+  extract script's default path should derive from the repo root).
+- What: `tests/fixtures/reference/gw13.yaml` (copy of `docs/reference/gw13.md`, test checks it against
+  the markdown); `tests/fixtures/gw13/` silver extract as of GW12, 26.9 KB, owner-approved, regenerated
+  by `tests/fixtures/make_gw13_extract.py`; `models/reference_check.py` + `make repro [SIMS SEED SETS]`
+  (in-memory run, no gold writes, `--set` overrides in memory only); 17 tests, player 5 % check xfail
+  pending the tolerance definition.
+- Evidence (6,000 sims, seed 13, champion params): fixture rates MAE 2.08 %, max 4.54 %, 20/20 within
+  5 %; player means MAE 12.27 %, 3/15 within 5 %; XI 65.63 vs 57.7. Extract table equals the live-silver
+  table exactly. What-ifs (report only): `bonus.scale=0` → player MAE 5.02 %, 9/15, XI 56.33;
+  `0.25` → 4.00 %, 10/15, XI 58.21. Same seed → identical output (QA diffed two runs).
+- Tests: `make test` 621 passed, 1 skipped, 2 xfailed; lint green.
+- Open: which squad the ~58 XI reference is for (silver `my_squad` = post Calafiori→Jacquet incl.
+  Bentley; the pre-transfer XI is ~1–1.4 pts lower). `make help` breaks under sh (pre-existing).
+- Owner decisions same day: bonus none; tolerance and attack-share denominator delegated to
+  quant-researcher (T6a backtest, T6b apply).
+
+## 2026-12-03 — Phase 2 — T2f merged (bonus kept out of simulated distributions)
+- Branch / commits: `worktree-agent-ad493f5616d53fc8f` (15698c7, 560a8f5, 900cd45) → merged to main.
+- Agent(s): quant-researcher (build), qa-reviewer (PASS).
+- What changed: per-sim points are whole event points; expected bonus tracked separately and added to
+  `sim_player.mean` / `sim_squad.xi_mean` only; quantiles, haul/blank and histograms from event
+  points; captain multiplier from `rules.yaml` everywhere; fractional event scoring refused; sim
+  MODEL_VERSION 0.2.0. Definition fix (T2e finding 1); no params change.
+- Evidence: `make test` 606 passed, 1 skipped on main after merge; lint green. QA: means identical to
+  10 decimals vs main on a synthetic 15-player case incl. a double GW. Live GW13 blank %: Haaland
+  0 → 61.5 (ref 62), Evanilson 4 → 52.4 (54), N.Jackson 10 → 52.9 (56), Tavernier 12 → 36.0 (37).
+  Team 312597 GW13 xi_mean 65.7 (unchanged), xi_p50 55.
+- Open (non-blocking): simulator bonus ignores `scoring.bonus` (= 1 today); still waiting on the
+  owner for bonus in the mean, gate tolerance, attack-share denominator.
+
+## 2026-12-03 — Phase 2 — T4b merged (squad simulation)
+- Branch / commits: `worktree-agent-abf529c1cbe73acdd` (baaaf98, f90a75f) → merged to main (this
+  entry's parent merge). Agent(s): quant-researcher (first attempt cut off by the spend limit with
+  nothing saved; relaunched), qa-reviewer (PASS).
+- What changed: `sim/squad.py` (formations from rules, best XI by xpts, bench order, autosubs,
+  captain/vice), `sim/pipeline.py:sim_squad(run)` (draws regenerated from the projection run, equal to
+  `sim_player` exactly), `config/rules.yaml squad.captain_multiplier: 2` (changes inputs_hash).
+- Evidence: `make test` 598 passed, 1 skipped on main after merge; lint green. Live GW13 (scratch
+  copy): `make sim GW=13` 5.6 s end to end; XI mean **65.7** (no autosub effect) vs ~58 reference;
+  p10/p50/p90 48/64/82; captain Tavernier, vice Van Hecke. The gap is in projections (XI xpts +
+  captain = 65.3); bonus in that XI ≈ 10 points, consistent with T2e's "no bonus" finding.
+- Open (non-blocking): `summary.py` captain histogram uses literal 2.0 (should read the rules key);
+  autosubs never trigger on live GW13 because regular starters have p60 = 1.0 (minutes model).
+- Waiting on owner: bonus definition, gate tolerance per player vs average, attack-share denominator.
+
+## 2026-12-03 — Phase 2 — T2e diagnosis of the GW13 gap (analysis only, no code change)
+- Agent(s): quant-researcher (analysis; scripts and notes in the session scratchpad `t2e/`).
+- Method: per-player component breakdown + 15 alternative definitions re-simulated (200k sims each)
+  against `docs/reference/gw13.md`; current definitions reproduce the live run.
+- Findings (ranked):
+  1. **Simulator artefact (definition fix):** fractional expected bonus is added to every sim then
+     floored, so players with bonus/90 ≥ 1 can never blank (Haaland 0 % vs 62 %). Without fractional
+     bonus in the distribution, blank % error falls from 14.2 pp to ~2 pp for all 15.
+  2. **Bonus in the mean:** the chat model's means look like **no bonus** (or ~0.25 of bonus/90),
+     contradicting PLAN's "Bonus/90 … added per expected minute". Mean abs error: current 12.2 %
+     (3/15 within 5 %); no bonus 5.3 % (8/15); bonus ×0.25 4.0 % (10/15) — options within noise on
+     one week. **Owner decision needed** (params change ⇒ version bump + backtest).
+  3. **Attack ~15 % low except Brighton:** using the club xG from `team_strength` (60/40, last 5) as
+     the share denominator instead of the 50/50 last-6 re-blend gives 4.1 % mean error, 10/15 within
+     5 % (structural, no new parameter; reverses a T2a choice).
+  4. Ruled out: DC, goals conceded, saves. Unexplained: Rogers −11 % in every variant; rotation
+     defenders' minutes (Egan +8 %).
+- Expected after fixes 1 + 3 with no bonus: mean abs ~4.1 %, 10/15 within 5 %, blank ~2.8 pp,
+  haul ~1.1 pp. Open: is the gate's "~5 %" per player or on average?
+
+## 2026-12-03 — Phase 2 — T2d merged; first live GW13 run (gap found)
+- Branch / commits: `worktree-agent-a0f7d4950b0ad7ff9` (688093f, 7a2af4b; agent hit turn limit after
+  committing) → merged to main as bdf897e. Agent(s): quant-researcher, qa-reviewer (PASS), ops-runner.
+- What changed: `models/pipeline.py:project(run)` (scoring checks vs the bootstrap silver was built
+  from, then projections, availability, three gold tables); simulator reads `rules.yaml scoring` via
+  `models.scoring.load_scoring` (one source); sim MODEL_VERSION 0.1.1.
+- Evidence: `make test` 570 passed, 1 skipped on main; lint green. Live run on a scratch copy:
+  `make project GW=13` 2 s; projection run with 5,000 sims 6 s; same seed ⇒ identical frames
+  (bytes differ only by run_id); 675/677 players projected (2 not in the availability snapshot).
+- **Gap:** only 3 of 15 reference players within 5 % (Barnes, Jacquet, Rayan). Forwards/attacking
+  mids +22 % (Haaland, Evanilson, N.Jackson, Tavernier) with blank % far too low (Haaland 0 % vs 62 %);
+  GK/several DEF/MID +8–16 %. Gap is already in xpts, so it is in projection definitions. Leading
+  suspect: continuous expected bonus per minute (makes ≤2-point blanks impossible) and/or DC for
+  MID/FWD. T2e (analysis only, no param changes) and T4b (squad sim) running in parallel.
+
+## 2026-12-03 — Phase 2 — T2b/T2c merged (points components, scoring, projections frame)
+- Branch / commits: `worktree-agent-a6538fce8fb03a310` (6ab01bd merge of T2b WIP 46519b6, 92f6f77,
+  14754a4, 0492eb4, 7397f75) → merged to main as 2ab960e. Both worktrees removed.
+- Agent(s): quant-researcher (T2b hit the turn limit; T2c finished it), qa-reviewer (PASS).
+- What changed: `config/rules.yaml` `scoring` (verbatim from bootstrap `game_config.scoring`) +
+  `scoring_thresholds` (60/60/3/2, not in the API); `models/scoring.py` (`check_game_config`,
+  `check_history`); `player_points/{rates,poisson,points,assemble}.py`; `projections()` returns the full
+  §5 frame; params `player_rates` (50/50 season/last 6) and per-status `recovery_gws` (`s: 1`, closes
+  the T2a QA medium); `player_points` MODEL_VERSION 0.2.0; 51 new tests.
+- Evidence: `make test` 558 passed, 1 skipped on main after merge; `make lint` green. QA: rules.yaml
+  scoring == recorded `game_config.scoring` (35 keys); **`check_history` on live silver: 7,911
+  finished player-matches, 0 differences from FPL `total_points`**; Poisson floor maths verified by
+  brute force; xpts − Σ pts_* max abs diff 0.0; live frame validates against the gold schema.
+- Open (non-blocking): pipeline must run the scoring checks (T2d spec); CS ignores a sub after 60' +
+  late goal, own goals and penalties not modelled (documented); 675 of 677 players projected (T2d logs
+  why); `make test-fast` ~84 s vs ~30 s target (queue a speed-up after the gate).
+- Next: T2d (`models/pipeline.py:project`, simulator reads `rules.yaml scoring`, first live
+  `make project GW=13` on a scratch copy) — running.
+
+## 2026-12-03 — Phase 2 — T4a merged (Monte Carlo player simulator)
+- Branch / commits: `worktree-agent-a44e838cdfff373f7` (bf85b76 merge of WIP f627a8e, 5c53148,
+  7cf7b5f) → merged to main as 31d1215. Both T4a worktrees removed.
+- Agent(s): quant-researcher (first session hit the turn limit; finishing session), qa-reviewer (PASS).
+- What changed: `sim/montecarlo.py` (keyed SeedSequence streams, availability per GW, minutes,
+  Poisson team goals, goals/assists by share, CS from simulated goals against, conceded, saves, DC,
+  bonus, cards, 5-yellow ban from `rules.yaml`), `sim/summary.py` (`sim_player`, `sim_hist`),
+  `sim/pipeline.py:sim_players(run)` (`sim_squad` stub), gold `sim_hist` lo/hi/count-sum checks, numpy.
+- Evidence: `make test` 504 passed, 1 skipped on main after merge; `make lint` green. **5,000 sims ×
+  700 players × 6 GWs in 5.8–6.0 s** (target < 60 s). Same seed identical; adding/removing a player
+  leaves every other player bit-identical.
+- Contract: gold v0.2.2 (goal allocation is conditionally independent — QA medium, accepted for
+  phase 2, revisit in phase 3; assist rate measured at run time).
+- Open: `rules.yaml scoring` layout differs between T2b (flat keys + `scoring_thresholds`, from the API)
+  and the simulator's `SCORING_LAYOUT` (nested) → simulator adapts to T2b's layout at T2b merge;
+  `RunContext.read(table)` public accessor (sim reads private `_tables`); haul/blank vs reference
+  checked in T5.
+
+## 2026-12-03 — Phase 2 — T2a merged (minutes, availability, attack)
+- Branch / commits: `worktree-agent-a5bb81d63fa4d6104` (33d7ca6, 5d9180b) → merged to main as 8d47b51.
+- Agent(s): quant-researcher (build), qa-reviewer (PASS; also ran the suite on main + branch: 444 passed).
+- What changed: `team_strength.league_avg_goals` column (MODEL_VERSION 0.1.1, numbers unchanged);
+  `models/player_points/` (availability from the as-of `prices_daily` snapshot, minutes p60/p1_59/xmins,
+  xG/xA per 90 blend, shares, exp_goals/exp_assists, measured `assist_rate`, per-fixture frame);
+  params `availability` section (judgement values, not chat-model values: `recovery_gws: 3`, `d: 0.5`
+  fallback; `version` stays 0).
+- Evidence: `make test` 444 passed, 1 skipped on main after merge; `make lint` green. Live GW13
+  (as_of 12) sanity table in the T2a report: e.g. Barnes xmins 87.7, exp_goals 0.58; Haaland 90.0,
+  0.45; all 15 reference players `p_available` 1.0; `assist_rate` 0.896 (301/336).
+- Contract §5 changes (fold into v0.3 with T2b): club for future fixtures from the as-of snapshot;
+  share denominator = club blend with the same 50/50 last-6 window; `assist_rate` incl. own goals,
+  reused by the simulator; after-deadline caveat (`chance_of_playing_next_round` then refers to the
+  next GW; live GW13 reproduction runs `after_deadline` because the first snapshot is 2026-12-02).
+- Open: suspended players recover over 3 GWs (QA medium) → fixed in T2b with per-status recovery;
+  minutes history counts injury absences as 0 (backtest in phase 4); injured players' share goes to
+  rest of club (phase 4 challenger).
+
+## 2026-12-03 — Phase 2 — T4a hit its turn limit; preserved and re-launched
+- First T4a session (quant-researcher) stopped at 40 turns with ~1,700 uncommitted lines (sim core,
+  summaries, pipeline, tests). Tech-lead committed them unchanged as WIP f627a8e on
+  `worktree-agent-a7ecf6cbfa0df368c`; 149 sim + gold tests pass on it. A short finishing task merges
+  that branch onto main, swaps the separate assist-rate constant for T2a's `assist_rate`, and runs the
+  5,000-sim timing test. T2b runs in parallel (scoring from `bootstrap-static game_config`).
+
+## 2026-12-03 — Phase 2 — T3b merged (gold v0.2 follow-ups)
+- Branch / commits: `worktree-agent-ae9afc098c3c88964` (c72f7a2) → merged to main as 2091f92.
+- Agent(s): backend-engineer (build), qa-reviewer (PASS).
+- What changed: gold schemas to v0.2 + quantile/bin/gw checks; `make project` (projection run, no sims)
+  and `make sim` (projection run with sims → decision run per team); `read_gold(team_id, kind)`;
+  complete-only DuckDB views; projection-link checks; `_tmp` sweep; exclusive run claim; one params
+  loader; silver `team_gw` warning for team-matches with < 11 players.
+- Evidence: `make test` 402 passed, 1 skipped on main after merge; `make lint` green.
+- Contract: gold v0.2.1.
+- Open (non-blocking): `_tmp` sweep is process-local (two concurrent runs could delete each other's
+  staging; documented single-process rule, age-based sweep later); `sim_hist` `lo == bin` /
+  `hi == bin + 1` / count-sum checks go to T4; the `team_gw` warning fires on the recorded 50-player
+  fixtures (expected).
+
+## 2026-12-03 — Phase 2 — T3 and T1 merged; gold contract v0.2
+- Branch / commits: T3 `worktree-agent-aa13cca5366a7ab3b` (73b8d33) → c6f5250; T1
+  `worktree-agent-a82dc7b8d4aaa8b71` (e091f07) → 4176c96. Contract v0.2 1e7f6fd.
+- Agent(s): backend-engineer (T3), quant-researcher (T1 + contract review), qa-reviewer (PASS, PASS).
+- What changed: T3 `transform/gold/` (provenance: run_id, inputs_hash; schemas + validator; runs:
+  staged run-partitioned writer, `gold.runs`, `read_gold`, DuckDB views; registry; CLI), `make
+  project`/`make sim` stubs, params `sim.haul_min_pts: 10`, `sim.blank_max_pts: 2` (version stays 0).
+  T1 `models/team_strength.py` (`team_strength`, `fixture_rates`), `models/config.py`.
+- Evidence: `make test` 370 passed, 1 skipped on main after both merges; `make lint` green.
+  **GW13 fixture rates (live silver, as_of 12): mean abs error 2.08 %, max 4.5 % (EVE away), 20/20
+  sides within 5 % of `docs/reference/gw13.md`** — reproduced independently by qa-reviewer.
+  QA recomputed inputs_hash independently (match).
+- Contract: quant-researcher signed off gold v0.1 with changes → v0.2 (sim runs split projection vs
+  decision, as-of availability from `prices_daily`, keyed RNG streams, autosubs, etc.).
+- Open (non-blocking, into T3b): `read_gold` default ignores team; DuckDB views show partitions of a
+  run killed mid-finish; `make sim` doesn't check the projection run's GW; no stale `_tmp` sweep;
+  duplicate `load_params` (`models/config.py` vs `transform/gold/provenance.py`); schemas need v0.2
+  columns. T1 follow-ups: `league_avg_goals` column (into T2a); silver `team_gw` completeness warning
+  (recorded fixtures give ~2 players per team-match, deflating xG); T5 needs a full offline input.
+- Challenger noted for phase 4: venue-specific league averages (GW13 mean error 1.0 % vs 2.1 %).
+- Next: T2a (minutes, availability, goals/assists) and T3b (gold v0.2 follow-ups) in parallel; then T2b.
+
+## 2026-12-03 — Phase 2 — T0b merged (silver per team) — T0 complete
+- Branch / commits: `worktree-agent-a66b364b415673e7b` (9baa1e9) → merged to main as df95fd4.
+- Agent(s): backend-engineer (build, recovered draft 7b35d73 via `git apply --3way`), qa-reviewer (PASS).
+- What changed: per-team `my_entry_gw`/`my_squad` keys and checks, new `entries`, team selection and
+  skip rule in `context.py`, `--team` on build + Makefile, `data_access` team argument +
+  `UnknownTeamError`; 11 new tests.
+- Evidence: `make test` 290 passed, 1 skipped on main after merge; `make lint` green. QA fixture build:
+  `my_entry_gw` 26 (13/team), `my_squad` 30 (15/team), `entries` 2; bronze picks path confirmed
+  (`entry/{id}/picks/{gw}.json`); `--team abc` exit 2, absent team exit 1 with nothing written.
+- Contract: silver v1.2 folded in.
+- Open (non-blocking): no negative test of a rule breach in a non-default team; no test for `--team abc`.
+  Naming: silver uses `team_id` for clubs (`teams`, `player_gw`, `team_gw`) and for entries
+  (`my_squad`, `my_entry_gw`, `entries`); gold uses `club_id` for clubs (gold contract §0).
+- Next: C2 draft written (`docs/contracts/gold-phase2.md` v0.1); T1 and T3 start in parallel.
+
+## 2026-12-03 — Phase 2 — T0a merged (team-id resolver + multi-team ingest)
+- Branch / commits: `worktree-agent-a2f836d8203f688d5` (1a77757 merge of preserved WIP 7b35d73,
+  666fd7e defer silver edits to T0b, 84abd10) → merged to main as 2be797c.
+- Agent(s): backend-engineer (build; first launch could not reach the old worktree, re-launched),
+  qa-reviewer (PASS).
+- What changed: `paths.team_id()`/`parse_team_ids` (CLI > env > config, `team_id_max`); old readers in
+  `fpl_api`, `_entry`, `data_access` replaced; ingest `--team` list, new `team` mode, 404 handling,
+  manifest v2 `team_ids`, `teams_in_bronze()`/`team_files()`; Makefile `ingest`/`ingest-team TEAM=`;
+  fictional team 99000001 fixtures + generator; 17 new tests.
+- Evidence: `make test` 280 passed, 1 skipped on main after merge; `make lint` green. QA also ran the
+  suite on main+branch before merge (280 passed); confirmed GET-only, append-only, fictional fixtures.
+- Contract: bronze v1.4 folded in (`docs/contracts/bronze.md` §8); silver v1.1c for T0c.
+- Open (non-blocking): no test for a non-404 failure on `entry/{id}/` (team is not skipped; arguably
+  right); `data_access` honours `FPL_TEAM_ID` and fails unclearly for a team without recorded
+  fixtures; exit 2 shared by "incomplete" and "unknown team" (kept; stderr names the team).
+- Next: T0b (silver per team), recovering the deferred silver edits from 7b35d73.
+
+## 2026-12-03 — Phase 2 — T0c merged (phase-1 findings: .gitkeep, fixtures per GW)
+- Branch / commits: `worktree-agent-a28df623a09ac1308` (7d59ffd) → merged to main as dd3ca3a.
+- Agent(s): backend-engineer (build), qa-reviewer (PASS).
+- What changed: the atomic silver swap in `transform/build.py` keeps a pre-existing `silver/.gitkeep`
+  (copied into the temp dir before the rename; not in the manifest/fingerprints); `silver/fixtures.py`
+  expects `n_teams // 2` fixtures per GW instead of a literal 10 (blank/double rule unchanged).
+- Evidence: `make test` 263 passed, 1 skipped on main after merge; `make lint` green. QA checked the
+  restore path keeps `.gitkeep`; blank/double/triple tests already existed in `test_silver_core.py`.
+- Contract: silver v1.2 note — fixtures per GW derived from the teams table; swap preserves `.gitkeep`.
+- Open (non-blocking): `n // 2` only tested at 20 teams; no test of the failed-swap restore with
+  `.gitkeep`. Phase-1 findings (a) and (b) closed.
+
+## 2026-12-03 — Owner decisions (multi-team wording, admin_entry history)
+- Agent(s): owner (decisions), tech-lead (recorded them).
+- M4 approved: the `docs/PLAN.md` wording from `docs/design/multi-team-plan.md` §14 is applied (scope =
+  any team id, default 312597; data-source row uses `{team_id}`). The `CLAUDE.md` part is approved but
+  is outside `docs/`, so the owner applies it (patch saved by tech-lead, `git apply --check` clean).
+- `admin_entry` history (T1 commit a015139): owner keeps the real values in git history; no history
+  rewrite. Silver already writes 0 for private leagues. Closed.
+- Phase 2: T0a and T0c delegated in parallel (see `docs/tasks/phase-2.md` Status).
+
+## 2026-12-03 — Phase 1 — GATE passed
+- Branch / commits: main at 2448ca2 (live run); recorded on main after 69dfac8.
+- Agent(s): ops-runner (live run), qa-reviewer (gate review: PASS). Evidence relayed to tech-lead by
+  the coordinator; tech-lead did not re-run it.
+- Gate check 1 (`make ingest && make build` end-to-end; offline replay test):
+  - `make ingest --mode full` exit 0, ~449 s. Bronze run `data/bronze/fpl/13/20261203T092424Z`,
+    `complete=true`, 898 fetches, all HTTP 200, `errors=[]`.
+  - Offline replay: `tests/test_e2e_phase1.py` passes (re-run by qa-reviewer).
+- Gate check 2 (validation): `teams` 20; 10 fixtures in every GW (38 GWs, 380 fixtures), no team twice
+  in a GW; 0 null player ids; `player_gw` unique per player per match.
+- Gate check 3 (rebuild twice is identical): `make build` ×2 exit 0; the two silver manifests are
+  identical ignoring `built_at` (row counts + sha256 per table). QA diffed them independently.
+- Row counts: teams 20, gameweeks 38, players 677, fixtures 380, prices_daily 1352 (675 on 12-02 +
+  677 on 12-03), player_gw 8588, team_gw 240, my_entry_gw 13, my_squad 15 (now_cost 989, sell 970,
+  bank 39, value 1029), top100_picks 1500.
+- QA extra checks: `my_squad` shape 2/5/5/3, ≤ 3 per club; all 15 sell prices = purchase +
+  floor(half the rise), no profit on falls; previous bronze run `20261202T184722Z` untouched (mtimes).
+- Tests: `make test` 262 passed, 1 skipped; `make lint` green.
+- Findings (non-blocking, carried into phase 2 task T0):
+  - (a) The atomic silver swap in `src/fpl_intel/transform/build.py` (~L200–212) replaces
+    `data/silver/` wholesale and so deletes the tracked `data/silver/.gitkeep` on every build. Needs a
+    fix and a test.
+  - (b) `docs/phases.md` says "10 fixtures per GW", but the owner-approved rule in
+    `docs/contracts/silver.md` (`fixtures` checks) allows blank/double GWs; align the wording and confirm
+    the validator does not hard-code 10.
+- Next step: phase 2 (owner-approved start, relayed 2026-12-03). First task T0 = team-id refactor +
+  the two findings above.
+
+## 2026-12-03 — Design — v2 open questions decided
+- Branch / commits: docs-only commit on main (this entry).
+- Agent(s): owner (decisions), tech-lead (recorded them).
+- What changed: owner decisions on all 19 open v2 questions recorded in `docs/design/ui-spec.md` §12
+  (Q1–Q12) and `docs/design/migration-plan.md` §15 (spec carry-overs + Q-N1–Q-N10), with the affected
+  text updated in both docs. Headlines: team risk = P10 + worse-than-hold % + captain blank %; captain
+  haul/blank on the player's own score; sandbox fast approximate by default + "Run full simulation";
+  `gold.drivers` built for v2; overall ownership first; stale rule agreed; light theme needed; live
+  points during the GW; "Copy plan as text" the only action; fonts chosen by motion-designer, bundled
+  locally; no early build (v2 waits for phase 5); FT count derived in phase 3 with a config override;
+  Node LTS + pnpm at phase 5; `make test` stays Python-only with `make web-test`/`make web-lint`;
+  gold partitioned by `run_id`; localhost only; precomputed path filters; Streamlit kept until v2
+  parity; what-if as function + CLI in phase 3.
+- Evidence: docs only; no source, config or agent files touched.
+- Open issues / next step (follow-ups):
+  - **D2** (motion-designer): light theme token set + font family choice, bundled locally; before the
+    phase 5 build. D2 also updates spec §2 (type, theme) and §11, left unchanged here.
+  - **quant-researcher sign-off** on the `gold.drivers` and `gold.runs` table designs.
+  - **`silver.event_live`**: silver contract amendment (backend-engineer), scheduled to land before the
+    v2 `/logged` view.
+  - **Q-N4 agent edits for the owner**: extend `.claude/agents/frontend-engineer` to own `web/` and
+    `backend-engineer` to own `src/fpl_intel/api/`.
+
+## 2026-12-02 — Design — D1 merged (v2 UI spec, tokens, component gallery; owner approved)
+- Branch / commits: `worktree-agent-a8f7d4d8bcd2d1488` (b257388, 6b77983) → merged to main as 6688f9b.
+- Agent(s): motion-designer (design), qa-reviewer (PASS on b257388, PASS on the 6b77983 delta), owner
+  approval 2026-12-02.
+- What changed: `docs/design/ui-spec.md` (six pages, shared states, motion, accessibility, data needs,
+  shadcn/Motion map, 12 open questions), `docs/design/tokens/{tokens.css,tailwind.tokens.ts}`,
+  `docs/design/gallery/` (self-contained, fictional sample data). Design only; no source changes.
+- Evidence: `make test-fast` 262 passed, 1 skipped and `make lint` green on the branch. Gallery run in
+  Chrome in full and reduced motion with no JS errors; max data-change motion 280 ms (cap 300 ms);
+  29 sampled contrast pairs pass AA (disabled text 3.55, exempt).
+- Open issues / next step: tech-lead writes `docs/design/migration-plan.md` (FastAPI endpoints per
+  page). Proposed gold tables `gold.drivers` and `gold.runs` need quant-researcher sign-off. QA note:
+  `latest_bronze_run_ts` is not in silver `_manifest.json`; the API must read bronze run timestamps.
+  The 12 open questions in spec §12 are unanswered. The v2 build itself stays gated (phase 5 unless
+  the owner pulls it forward).
+
 ## 2026-12-02 — Phase 1 — T6 test merged (end-to-end offline gate test)
 - Branch / commits: `worktree-agent-a93663dc4d3a6ae53` (0c5f771) → merged to main as d026ae4; worktree
   and branch removed.

@@ -25,11 +25,11 @@
   "hooks": {
     "PostToolUse": [
       {
-        "matcher": "Edit|Write",
+        "matcher": "Edit|Write|MultiEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "uv run pytest -q -x -m \"not slow\" 1>&2 || exit 2",
+            "command": "python .claude/hooks/run_tests_if_code.py",
             "timeout": 180
           }
         ]

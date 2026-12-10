@@ -1,0 +1,50 @@
+# Machine-readable copy of docs/reference/gw13.md (the chat model's GW13 numbers, 1 Dec 2026).
+# Values are copied from that file; the markdown stays the source of truth. Units follow
+# docs/contracts/gold-phase2.md: rates are goals per match, every *_pct is a fraction in [0, 1]
+# (the markdown's "17" % becomes 0.17).
+# player_id / club short names were looked up in silver (players.web_name, teams.short_name);
+# `name` is the spelling used in the markdown.
+source: docs/reference/gw13.md
+target_gw: 13
+as_of_gw: 12              # "FPL API data up to GW12"
+n_sims: 6000              # "my model (6,000 runs)"
+team_id: 312597
+
+# "GW13 fixture goal rates (my model, home first)"
+fixtures:
+  - {home: COV, away: IPS, home_rate: 1.50, away_rate: 1.07}
+  - {home: CHE, away: CRY, home_rate: 1.94, away_rate: 1.41}
+  - {home: HUL, away: NFO, home_rate: 1.04, away_rate: 1.42}
+  - {home: LIV, away: SUN, home_rate: 1.86, away_rate: 0.99}
+  - {home: MCI, away: LEE, home_rate: 1.32, away_rate: 1.22}
+  - {home: AVL, away: EVE, home_rate: 1.81, away_rate: 1.18}
+  - {home: BOU, away: BHA, home_rate: 1.90, away_rate: 1.45}
+  - {home: BRE, away: ARS, home_rate: 1.06, away_rate: 1.41}
+  - {home: NEW, away: MUN, home_rate: 2.11, away_rate: 1.77}
+  - {home: TOT, away: FUL, home_rate: 1.64, away_rate: 0.77}
+
+# "GW13 player simulation, my model (6,000 runs): mean / haul 10+ % / blank <=2 %"
+players:
+  - {name: Barnes, player_id: 453, mean: 6.15, haul_pct: 0.17, blank_pct: 0.40}
+  - {name: Van Hecke, player_id: 112, mean: 5.70, haul_pct: 0.13, blank_pct: 0.27}
+  - {name: Tavernier, player_id: 68, mean: 5.66, haul_pct: 0.17, blank_pct: 0.37}
+  - {name: Rogers, player_id: 40, mean: 5.46, haul_pct: 0.14, blank_pct: 0.39}
+  - {name: Evanilson, player_id: 79, mean: 4.82, haul_pct: 0.13, blank_pct: 0.54}
+  - {name: Jacquet, player_id: 362, mean: 4.74, haul_pct: 0.04, blank_pct: 0.25}
+  - {name: N.Jackson, player_id: 166, mean: 4.57, haul_pct: 0.12, blank_pct: 0.56}
+  - {name: Rayan, player_id: 67, mean: 4.43, haul_pct: 0.07, blank_pct: 0.46}
+  - {name: Haaland, player_id: 411, mean: 4.33, haul_pct: 0.08, blank_pct: 0.62}
+  - {name: Muharemovic, player_id: 334, mean: 4.13, haul_pct: 0.03, blank_pct: 0.31}
+  - {name: Gross, player_id: 124, mean: 4.09, haul_pct: 0.07, blank_pct: 0.51}
+  - {name: Raya, player_id: 1, mean: 3.36, haul_pct: 0.00, blank_pct: 0.53}
+  - {name: De Cuyper, player_id: 115, mean: 3.27, haul_pct: 0.07, blank_pct: 0.62}
+  - {name: Calafiori, player_id: 8, mean: 2.69, haul_pct: 0.02, blank_pct: 0.72}
+  - {name: Egan, player_id: 277, mean: 2.38, haul_pct: 0.01, blank_pct: 0.67}
+
+# "Team 312597 GW13 XI expected points: ~58 (model 57.7, market 58.2, blend 57.8)"
+xi:
+  xi_mean_ref: 57.7       # model value; the gate compares against this
+  approx: 58
+  market: 58.2
+  blend: 57.8
+  note: "~58 (model 57.7, market 58.2, blend 57.8)"

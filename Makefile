@@ -3,7 +3,7 @@
 # and sh (Linux cloud runs). Pipeline targets fail loudly until their phase implements them.
 
 .DEFAULT_GOAL := help
-.PHONY: help setup test test-fast lint fmt ingest ingest-daily build project sim report grade backtest app
+.PHONY: help setup test test-fast lint fmt ingest ingest-team ingest-daily build project sim repro holdout report grade backtest app
 
 help:
 	@echo Targets:
@@ -13,10 +13,13 @@ help:
 	@echo   lint       ruff check + format check
 	@echo   fmt        ruff fix + format
 	@echo   ingest     pull sources into data/bronze            (phase 1)
+	@echo   ingest-team   bootstrap + one/more teams: make ingest-team TEAM=1,2
 	@echo   ingest-daily  snapshot bootstrap + fixtures only       (phase 1)
 	@echo   build      bronze to silver to gold features        (phase 1)
 	@echo   project    team ratings + player projections        (phase 2)
 	@echo   sim        Monte Carlo simulation                   (phase 2)
+	@echo   repro      GW13 model vs reference table, offline extract (phase 2; SETS="bonus.scale=0")
+	@echo   holdout    hold-out backtest GW6-12, read-only (phase 2; SILVER= FROM= TO= SEED= OUT=)
 	@echo   report     optimisers + weekly Markdown report      (phase 3)
 	@echo   app        Streamlit dashboard                      (phase 3)
 	@echo   grade      grade last GW predictions, scorecard     (phase 4)
@@ -41,15 +44,21 @@ fmt:
 
 # --- pipeline (stubs until implemented) -------------------------------------
 ingest:
-	uv run python -m fpl_intel.ingest.fpl_api --mode full
+	uv run python -m fpl_intel.ingest.fpl_api --mode full $(if $(TEAM),--team $(TEAM))
+ingest-team:
+	uv run python -m fpl_intel.ingest.fpl_api --mode team $(if $(TEAM),--team $(TEAM))
 ingest-daily:
 	uv run python -m fpl_intel.ingest.fpl_api --mode daily
 build:
-	uv run python -m fpl_intel.transform.build
+	uv run python -m fpl_intel.transform.build $(if $(TEAM),--team $(TEAM))
 project:
-	$(error make project: not implemented yet - phase 2)
+	uv run python -m fpl_intel.transform.gold.cli project $(if $(GW),--gw $(GW))
 sim:
-	$(error make sim: not implemented yet - phase 2)
+	uv run python -m fpl_intel.transform.gold.cli sim $(if $(GW),--gw $(GW)) $(if $(TEAM),--team $(TEAM))
+repro:
+	uv run python -m fpl_intel.models.reference_check --silver tests/fixtures/gw13 $(if $(SIMS),--sims $(SIMS)) $(if $(SEED),--seed $(SEED)) $(foreach s,$(SETS),--set $(s))
+holdout:
+	uv run python -m fpl_intel.learn.holdout $(if $(SILVER),--silver $(SILVER)) $(if $(FROM),--from $(FROM)) $(if $(TO),--to $(TO)) $(if $(SEED),--seed $(SEED)) $(if $(OUT),--out $(OUT))
 report:
 	$(error make report: not implemented yet - phase 3)
 app:

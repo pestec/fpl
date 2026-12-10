@@ -57,7 +57,7 @@ def _check_fixtures(df: pl.DataFrame, tables: dict) -> None:
                 "no team may play more than twice in a gameweek",
                 f"GW{gw}: {rows.height} fixtures, a team plays {most} times",
             )
-        if rows.height != 10:
+        if rows.height != n // 2:
             doubles = sorted(t for t, c in appearances.items() if c == 2)
             blanks = sorted(team_ids - set(appearances))
             log.warning(

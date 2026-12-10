@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fpl-intel component gallery (D1, sample data)</title>
+<link rel="stylesheet" href="../tokens/tokens.css">
+<link rel="stylesheet" href="gallery.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to gallery content</a>
+
+<div class="sample-banner" role="region" aria-label="Sample data notice and motion setting">
+  <div class="row">
+    <span class="sample-tag"><span class="diamond" aria-hidden="true"></span>Sample data</span>
+    <span class="sm text-2">Every player, club and number on this page is fictional ("Player A", "Club ALP") and exists only to show layout and states. No real players' numbers.</span>
+  </div>
+  <div class="row">
+    <span class="motion-state" id="motion-state">System motion: checking…</span>
+    <label class="switch"><input type="checkbox" id="reduce-toggle"> Simulate reduced motion</label>
+  </div>
+</div>
+
+<main id="main" class="page">
+  <div class="page-head">
+    <h1>fpl-intel v2: component gallery</h1>
+    <p class="text-2">Dark neumorphism for surfaces only; numbers, labels and charts stay flat and high-contrast. Spec: <code>docs/design/ui-spec.md</code>. Tokens: <code>docs/design/tokens/tokens.css</code>.</p>
+    <p class="sm muted">The platform recommends; the human clicks. Nothing here acts on an FPL account.</p>
+    <nav class="toc" aria-label="Gallery sections">
+      <a href="#tokens">Tokens</a><a href="#shell">Shell and navigation</a><a href="#states">Page states</a>
+      <a href="#controls">Controls</a><a href="#uncertainty">Uncertainty</a><a href="#why">Why and badges</a>
+      <a href="#demo-swap">Demo: transfer swap</a><a href="#demo-rank">Demo: re-rank</a><a href="#demo-dist">Demo: distribution</a>
+      <a href="#players">Players and transfers</a><a href="#compare">Compare</a><a href="#plan">Plan ahead</a>
+      <a href="#trust">Model trust</a><a href="#overlays">Overlays</a>
+    </nav>
+  </div>
+
+  <!-- ===================================================== TOKENS -->
+  <section class="g-section" id="tokens" aria-labelledby="h-tokens">
+    <header><h2 id="h-tokens">Tokens</h2><p>Contrast ratios are against the canvas #1A1F27 (WCAG AA needs 4.5 for text, 3 for UI edges).</p></header>
+    <div class="grid grid-2">
+      <div class="nm-card">
+        <h3>Surfaces and text</h3>
+        <div class="grid grid-3" style="margin-top:12px">
+          <div class="swatch"><i style="background:var(--color-bg)"></i><div><b>bg / raised</b><span>#1A1F27</span></div></div>
+          <div class="swatch"><i style="background:var(--color-surface-well)"></i><div><b>well</b><span>#13171D</span></div></div>
+          <div class="swatch"><i style="background:var(--color-surface-overlay)"></i><div><b>overlay</b><span>#242B36</span></div></div>
+          <div class="swatch"><i style="background:var(--color-pitch)"></i><div><b>pitch</b><span>#1C2A24</span></div></div>
+          <div class="swatch"><i style="background:var(--color-text)"></i><div><b>text 14.35</b><span>#ECEFF4</span></div></div>
+          <div class="swatch"><i style="background:var(--color-text-2)"></i><div><b>text-2 9.00</b><span>#B7C0CC</span></div></div>
+          <div class="swatch"><i style="background:var(--color-text-muted)"></i><div><b>muted 6.11</b><span>#949EAD</span></div></div>
+          <div class="swatch"><i style="background:var(--color-text-disabled)"></i><div><b>disabled 3.55</b><span>#6B7585 (disabled only)</span></div></div>
+          <div class="swatch"><i style="background:var(--color-edge-control)"></i><div><b>control edge 4.03</b><span>#737E90</span></div></div>
+        </div>
+      </div>
+      <div class="nm-card">
+        <h3>Meaning (always with a second cue)</h3>
+        <div class="grid grid-3" style="margin-top:12px">
+          <div class="swatch"><i style="background:var(--color-accent)"></i><div><b>accent 7.73</b><span>#B3A6FF interaction only</span></div></div>
+          <div class="swatch"><i style="background:var(--color-good)"></i><div><b>good 7.56</b><span>#5CB8F2 + "+" ▲ solid</span></div></div>
+          <div class="swatch"><i style="background:var(--color-bad)"></i><div><b>bad 6.70</b><span>#F08A5D + "−" ▼ hatch</span></div></div>
+          <div class="swatch"><i style="background:var(--color-risk)"></i><div><b>risk 11.67</b><span>#F2D94E + ◆ dots</span></div></div>
+          <div class="swatch"><i style="background:var(--color-band)"></i><div><b>band 5.74</b><span>#8E99AA P10–P90</span></div></div>
+          <div class="swatch"><i style="background:var(--color-focus)"></i><div><b>focus 15.42</b><span>#F5F7FA ring</span></div></div>
+        </div>
+        <div class="row" style="margin-top:16px" aria-label="Fixture difficulty scale">
+          <span class="fdr fdr-1"><b>1</b>easy</span><span class="fdr fdr-2"><b>2</b></span><span class="fdr fdr-3"><b>3</b></span><span class="fdr fdr-4"><b>4</b></span><span class="fdr fdr-5"><b>5</b>hard</span>
+        </div>
+      </div>
+      <div class="nm-card">
+        <h3>Shadows and radii</h3>
+        <div class="grid grid-4" style="margin-top:12px">
+          <div class="shadow-demo" style="box-shadow:var(--shadow-raised);border-radius:var(--radius-lg)">raised · lg 16</div>
+          <div class="shadow-demo" style="box-shadow:var(--shadow-raised-sm);border-radius:var(--radius-md)">raised-sm · md 12</div>
+          <div class="shadow-demo" style="box-shadow:var(--shadow-inset);background:var(--color-surface-well)">inset (well)</div>
+          <div class="shadow-demo" style="box-shadow:var(--shadow-pressed);border-radius:var(--radius-sm)">pressed · sm 8</div>
+          <div class="shadow-demo" style="box-shadow:var(--shadow-overlay);background:var(--color-surface-overlay);border:1px solid var(--color-edge-control)">overlay (flat)</div>
+          <div class="shadow-demo" style="box-shadow:var(--shadow-raised-sm),var(--shadow-focus)">focus ring</div>
+        </div>
+      </div>
+      <div class="nm-card">
+        <h3>Type and motion</h3>
+        <div style="margin-top:8px">
+          <div class="type-row"><span class="xs muted">num-hero 44</span><span class="num" style="font-size:var(--text-num-hero);line-height:var(--leading-num-hero);font-weight:700">56.2</span></div>
+          <div class="type-row"><span class="xs muted">2xl 28</span><span style="font-size:var(--text-2xl)">Your plan for GW14</span></div>
+          <div class="type-row"><span class="xs muted">base 16</span><span>Body copy and labels</span></div>
+          <div class="type-row"><span class="xs muted">sm 14</span><span class="sm">Table text, driver sentences</span></div>
+          <div class="type-row"><span class="xs muted">xs 12</span><span class="xs">Badges and axis labels only</span></div>
+          <div class="type-row"><span class="xs muted">mono 12</span><span class="mono">run r-20261205-0912 · v2.3.0</span></div>
+        </div>
+        <div class="stack" style="margin-top:12px" id="dur-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== SHELL -->
+  <section class="g-section" id="shell" aria-labelledby="h-shell">
+    <header><h2 id="h-shell">Shell and navigation</h2><p>Nav rail (desktop), bottom nav (narrow), deadline bar, freshness and provenance.</p></header>
+    <div class="grid grid-2">
+      <div class="nm-card">
+        <span class="state-label">Nav rail · desktop (This week active)</span>
+        <div class="row" style="align-items:flex-start;gap:24px">
+          <nav class="navrail nm-card--sm" aria-label="Example nav rail">
+            <a href="#shell" aria-current="page"><span class="i" aria-hidden="true"></span>This week</a>
+            <a href="#shell"><span class="i" aria-hidden="true"></span>Sandbox</a>
+            <a href="#shell"><span class="i" aria-hidden="true"></span>Captain</a>
+            <a href="#shell"><span class="i" aria-hidden="true"></span>Compare</a>
+            <a href="#shell"><span class="i" aria-hidden="true"></span>Plan</a>
+            <a href="#shell"><span class="i" aria-hidden="true"></span>Trust</a>
+          </nav>
+          <div class="stack" style="flex:1;min-width:220px">
+            <span class="state-label">Bottom nav · narrow (Captain active)</span>
+            <nav class="bottomnav nm-card--sm" aria-label="Example bottom nav">
+              <a href="#shell"><span class="i" aria-hidden="true"></span>This week</a>
+              <a href="#shell"><span class="i" aria-hidden="true"></span>Sandbox</a>
+              <a href="#shell" aria-current="page"><span class="i" aria-hidden="true"></span>Captain</a>
+              <a href="#shell"><span class="i" aria-hidden="true"></span>Plan</a>
+              <a href="#shell"><span class="i" aria-hidden="true"></span>More</a>
+            </nav>
+            <p class="xs muted">Labels are always visible; active = pressed shadow + accent edge + aria-current.</p>
+          </div>
+        </div>
+      </div>
+      <div class="nm-card stack">
+        <span class="state-label">DeadlineBar · pre-deadline</span>
+        <div class="deadline nm-well"><span class="gw">GW14</span><span class="sm text-2">Deadline Sat 6 Dec 11:00</span><span class="badge num">1d 04h</span><span class="badge badge--good"><span class="dot" aria-hidden="true"></span>Data fresh · 09:12</span></div>
+        <span class="state-label">Under 24 h</span>
+        <div class="deadline nm-well"><span class="gw">GW14</span><span class="sm text-2">Deadline Sat 6 Dec 11:00</span><span class="badge badge--risk num"><span class="diamond" aria-hidden="true"></span>Under 24 h · 5h 12m</span></div>
+        <span class="state-label">Deadline passed</span>
+        <div class="deadline nm-well"><span class="gw">GW14</span><span class="badge badge--neutral">Deadline passed</span><span class="sm text-2">Plan is locked as logged before the deadline.</span></div>
+        <span class="state-label">No upcoming deadline</span>
+        <div class="deadline nm-well"><span class="gw">—</span><span class="sm text-2">No upcoming deadline in stored data.</span></div>
+      </div>
+      <div class="nm-card stack">
+        <span class="state-label">FreshnessBadge · fresh / stale / error / offline</span>
+        <div class="row">
+          <span class="badge badge--good"><span class="dot" aria-hidden="true"></span>Fresh · built 09:12</span>
+          <span class="badge badge--risk"><span class="diamond" aria-hidden="true"></span>Stale · newer flags 10:40</span>
+          <span class="badge badge--bad"><span class="icon-x" aria-hidden="true">✕</span>Error · API unreachable</span>
+          <span class="badge badge--neutral">Offline · showing cache</span>
+        </div>
+        <span class="state-label">ProvenanceChip (click to open)</span>
+        <div>
+          <button class="prov-chip" type="button" aria-expanded="false" aria-controls="prov-pop-1" data-toggle="prov-pop-1">run r-0912 · model v2.3 · 09:12</button>
+          <div class="nm-overlay prov-pop" id="prov-pop-1" hidden>
+            <dl>
+              <dt>run_id</dt><dd>r-20261205-0912-sample</dd>
+              <dt>models</dt><dd>team_strength v1.2 · player_points v2.3 · sim v1.1 · lineup v1.0</dd>
+              <dt>params</dt><dd>v4</dd>
+              <dt>inputs hash</dt><dd>sha256:5a1e…c09f</dd>
+              <dt>sims · seed</dt><dd>5,000 · 13</dd>
+              <dt>built</dt><dd>Fri 5 Dec 09:12</dd>
+            </dl>
+          </div>
+        </div>
+        <span class="state-label">ProvenanceChip · stale</span>
+        <div><span class="prov-chip" style="border-color:var(--color-risk);color:var(--color-risk)"><span class="diamond" aria-hidden="true"></span>run r-0912 · stale</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== PAGE STATES -->
+  <section class="g-section" id="states" aria-labelledby="h-states">
+    <header><h2 id="h-states">Page states</h2><p>Every page implements all of these (spec section 4).</p></header>
+    <div class="grid grid-2">
+      <div class="nm-card stack">
+        <span class="state-label">Loading (skeleton; static under reduced motion)</span>
+        <div class="skel skel-line" style="width:40%"></div>
+        <div class="skel skel-num"></div>
+        <div class="skel skel-line" style="width:85%"></div>
+        <div class="skel skel-line" style="width:70%"></div>
+      </div>
+      <div class="nm-card stack">
+        <span class="state-label">Empty</span>
+        <div class="alert alert--empty"><span class="ic" aria-hidden="true">i</span><div><strong>No squad stored for this team yet</strong><p>Run <code>make ingest</code> then <code>make build</code>, then reload.</p></div></div>
+        <span class="state-label">No projection yet</span>
+        <div class="alert alert--phase"><span class="ic" aria-hidden="true">…</span><div><strong>Projections arrive in phase 2; recommendations in phase 3</strong><p>Showing your squad, fixtures and flags from stored data. Lists are in squad order, not ranked.</p></div></div>
+      </div>
+      <div class="nm-card stack">
+        <span class="state-label">Stale</span>
+        <div class="alert alert--stale" role="status"><span class="ic" aria-hidden="true">◆</span><div><strong>Stale: this plan was built at 09:12</strong><p>Newer price and flag data arrived at 10:40. Re-run <code>make report</code> before acting.</p></div></div>
+        <span class="state-label">Error (in the failing block only)</span>
+        <div class="alert alert--error" role="alert"><span class="ic" aria-hidden="true">✕</span><div><strong>Couldn't load the chip call</strong><p>The API returned an error (id e-7f3a). Other blocks still work. Retry, or run <code>make report</code>.</p></div></div>
+      </div>
+      <div class="nm-card stack">
+        <span class="state-label">Pre-deadline vs post-deadline (PlanSummary header)</span>
+        <div class="nm-well" style="padding:12px 14px">
+          <div class="row"><strong>Recommended for GW14</strong><span class="badge num">1d 04h to deadline</span></div>
+          <p class="sm text-2">You make these changes in the FPL app.</p>
+        </div>
+        <div class="nm-well" style="padding:12px 14px">
+          <div class="row"><strong>GW14 plan · logged before the deadline</strong><span class="badge badge--neutral">Graded after GW14</span></div>
+          <p class="sm text-2">Recommended captain: Player C · You picked: Player K</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== CONTROLS -->
+  <section class="g-section" id="controls" aria-labelledby="h-controls">
+    <header><h2 id="h-controls">Controls</h2><p>Raised or inset surface plus a 4.03:1 edge; focus is a solid ring. ".is-*" classes force a state for review.</p></header>
+    <div class="grid grid-2">
+      <div class="nm-card stack">
+        <span class="state-label">Button · primary / secondary / ghost</span>
+        <div class="row">
+          <button class="btn btn--primary" type="button">Try in sandbox</button>
+          <button class="btn btn--primary is-hover" type="button">Hover</button>
+          <button class="btn btn--primary is-focus" type="button">Focus</button>
+          <button class="btn btn--primary is-pressed" type="button">Pressed</button>
+          <button class="btn btn--primary" type="button" disabled>Disabled</button>
+        </div>
+        <div class="row">
+          <button class="btn" type="button">Copy plan as text</button>
+          <button class="btn is-hover" type="button">Hover</button>
+          <button class="btn is-focus" type="button">Focus</button>
+          <button class="btn is-pressed" type="button">Pressed</button>
+          <button class="btn" type="button" aria-busy="true"><span class="spinner" aria-hidden="true"></span>Evaluating…</button>
+        </div>
+        <div class="row">
+          <button class="btn btn--ghost" type="button">Compare</button>
+          <button class="btn btn--ghost is-focus" type="button">Focus</button>
+          <button class="btn" type="button" disabled aria-describedby="r1">Try (−4)</button>
+          <span class="reason" id="r1">No free transfers left: this move costs −4.</span>
+        </div>
+      </div>
+      <div class="nm-card stack">
+        <span class="state-label">Input / select · empty, filled, focus, error, disabled</span>
+        <div class="grid grid-2" style="gap:12px">
+          <div class="field"><label for="i1">Find a player</label><input class="input" id="i1" placeholder="Type a name"></div>
+          <div class="field"><label for="i2">Find a player</label><input class="input" id="i2" value="Player Q"></div>
+          <div class="field"><label for="i3">Max price (£m)</label><input class="input is-focus" id="i3" value="7.5"></div>
+          <div class="field"><label for="i4">Max price (£m)</label><input class="input is-error" id="i4" value="99" aria-invalid="true" aria-describedby="e4"><span class="field-error" id="e4">✕ Above your budget limit from the API (£8.2m)</span></div>
+          <div class="field"><label for="i5">Club</label><select class="input select" id="i5"><option>All clubs</option><option>ALP</option><option>BRV</option></select></div>
+          <div class="field"><label for="i6">Club</label><input class="input" id="i6" value="Locked to MID" disabled></div>
+        </div>
+        <div class="row">
+          <label class="switch"><input type="checkbox" checked> Allow hits</label>
+          <label class="switch"><input type="checkbox"> Include transfer targets</label>
+        </div>
+        <div class="field"><label for="i7">Max moves over the horizon</label><input class="range" type="range" id="i7" min="1" max="5" value="2"></div>
+      </div>
+      <div class="nm-card stack">
+        <span class="state-label">ToggleGroup · selected / focus / disabled</span>
+        <div class="toggle-group" role="group" aria-label="Risk appetite example">
+          <button type="button" aria-pressed="false">Safe</button><button type="button" aria-pressed="true">Balanced</button><button type="button" aria-pressed="false" class="is-focus">Bold</button>
+        </div>
+        <div class="toggle-group" role="group" aria-label="Disabled appetite example">
+          <button type="button" disabled>Safe</button><button type="button" disabled>Balanced</button><button type="button" disabled>Bold</button>
+        </div>
+        <span class="reason">Disabled: needs projections (phase 2).</span>
+      </div>
+      <div class="nm-card stack">
+        <span class="state-label">PlayerSearch · results / no results</span>
+        <div class="field"><label for="ps1">Add a player to compare (press /)</label><input class="input" id="ps1" value="Play"></div>
+        <div class="nm-overlay" role="listbox" aria-label="Search results example">
+          <div class="prow is-selected" role="option" aria-selected="true"><div><div class="nm">Player Q</div><div class="meta">MID · HLX · £7.1m</div></div><span class="badge">Not owned</span><span></span></div>
+          <div class="prow" role="option" aria-selected="false"><div><div class="nm">Player R</div><div class="meta">MID · JNP · £6.8m</div></div><span class="badge">Not owned</span><span></span></div>
+        </div>
+        <div class="nm-overlay sm muted">No players match "Zed". Check the spelling or clear filters.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== UNCERTAINTY -->
+  <section class="g-section" id="uncertainty" aria-labelledby="h-unc">
+    <header><h2 id="h-unc">Uncertainty</h2><span class="sample-tag">Sample data</span><p>Mean is never shown alone: range (P10–P90), haul % and blank % go with it.</p></header>
+    <div class="grid grid-3">
+      <div class="nm-card stack">
+        <span class="state-label">MetricWithRange · normal</span>
+        <div class="metric">
+          <span class="caps">XI projection, GW14</span>
+          <span class="value">56.2</span>
+          <div class="rangebar" role="img" aria-label="Mean 56.2, range 41 to 73 (P10 to P90)"><div class="track"></div><div class="band" style="left:30%;width:40%"></div><div class="mean" style="left:49%"></div></div>
+          <div class="range-labels"><span>P10 41</span><span>P90 73</span></div>
+        </div>
+      </div>
+      <div class="nm-card stack">
+        <span class="state-label">MetricWithRange · changed (reduced-motion "was → now")</span>
+        <div class="metric">
+          <span class="caps">XI projection, GW14</span>
+          <div class="row"><span class="value md">55.9</span><span class="delta delta--good">▲ +2.3</span></div>
+          <span class="was">was 53.6 (holding)</span>
+          <div class="rangebar show-ghost" role="img" aria-label="Plan range 42 to 73; holding range 41 to 70"><div class="track"></div><div class="ghost" style="left:30%;width:37%"></div><div class="band" style="left:31%;width:40%"></div><div class="mean" style="left:49%"></div></div>
+          <div class="range-labels"><span>P10 42 (was 41)</span><span>P90 73 (was 70)</span></div>
+        </div>
+      </div>
+      <div class="nm-card stack">
+        <span class="state-label">MetricWithRange · unavailable</span>
+        <div class="metric">
+          <span class="caps">XI projection, GW14</span>
+          <span class="value md muted">—</span>
+          <span class="sm muted">Projection arrives in phase 2.</span>
+        </div>
+      </div>
+      <div class="nm-card stack">
+        <span class="state-label">RangeBar rows · shared scale (compact)</span>
+        <div class="range-row"><span class="lbl">Player C</span><div class="rangebar"><div class="track"></div><div class="band" style="left:5%;width:50%"></div><div class="mean" style="left:24%"></div></div><span class="nums">1–11 · 5.2</span></div>
+        <div class="range-row"><span class="lbl">Player K</span><div class="rangebar"><div class="track"></div><div class="band" style="left:5%;width:60%"></div><div class="mean" style="left:22%"></div></div><span class="nums">1–13 · 4.9</span></div>
+        <div class="range-row"><span class="lbl">Player H</span><div class="rangebar"><div class="track"></div><div class="band" style="left:10%;width:35%"></div><div class="mean" style="left:23%"></div></div><span class="nums">2–9 · 4.7</span></div>
+        <div class="range-labels"><span>0 pts</span><span>20 pts</span></div>
+      </div>
+      <div class="nm-card stack">
+        <span class="state-label">HaulBlankMeter</span>
+        <div class="hb" role="img" aria-label="Haul (10 or more points) 16 percent; blank (2 or fewer) 31 percent">
+          <div class="hb-row"><span class="k">▲ Haul (10+)</span><div class="hb-track"><div class="hb-fill fill-good" style="width:16%"></div></div><span class="v">16%</span></div>
+          <div class="hb-row"><span class="k">▼ Blank (≤2)</span><div class="hb-track"><div class="hb-fill fill-bad" style="width:31%"></div></div><span class="v">31%</span></div>
+        </div>
+        <span class="state-label">Unavailable</span>
+        <p class="sm muted">Haul and blank % arrive with simulations (phase 2).</p>
+      </div>
+      <div class="nm-card stack">
+        <span class="state-label">DeltaChip · gain / loss / zero</span>
+        <div class="row"><span class="delta delta--good">▲ +2.3</span><span class="delta delta--bad">▼ −1.6</span><span class="delta delta--zero">= 0.0</span></div>
+        <span class="state-label">RiskMeter · chance the plan scores less than holding</span>
+        <div class="riskmeter" id="rm-static-low"><div class="row" style="justify-content:space-between"><span class="sm text-2">Worse than holding</span><strong class="num">37%</strong></div><div class="bar"><div class="fill fill-risk" style="width:37%"></div><div class="mid"></div></div><div class="scale"><span>0%</span><span>50%</span><span>100%</span></div></div>
+        <div class="riskmeter"><div class="row" style="justify-content:space-between"><span class="sm text-2">Worse than holding</span><strong class="num">58%</strong></div><div class="bar"><div class="fill fill-risk" style="width:58%"></div><div class="mid"></div></div><div class="scale"><span>0%</span><span>50%</span><span>100%</span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== WHY + BADGES -->
+  <section class="g-section" id="why" aria-labelledby="h-why">
+    <header><h2 id="h-why">Why and badges</h2><span class="sample-tag">Sample data</span><p>Drivers in plain words, ordered by how much they moved the projection; numbers come from gold.drivers.</p></header>
+    <div class="grid grid-3">
+      <div class="nm-card stack">
+        <span class="state-label">DriverList · expanded</span>
+        <details class="why" open>
+          <summary>Why Player Q over Player D</summary>
+          <ul class="drivers why-body">
+            <li><span class="sign good" aria-label="helps">+</span><span>Home to a weak defence: Club FJD concede 1.8 expected goals. <span class="key">fixture</span></span><span class="pts">+1.1</span></li>
+            <li><span class="sign good" aria-label="helps">+</span><span>Takes penalties (1st in order). <span class="key">set pieces</span></span><span class="pts">+0.6</span></li>
+            <li><span class="sign good" aria-label="helps">+</span><span>Started all of the last 6; 88 expected minutes. <span class="key">minutes</span></span><span class="pts">+0.4</span></li>
+            <li><span class="sign bad" aria-label="hurts">−</span><span>Costs £0.4m more than the sell price of Player D. <span class="key">price</span></span><span class="pts">bank £0.2m</span></li>
+            <li><span class="sign bad" aria-label="hurts">−</span><span>Owned by 61% of the top 100: smaller rank gain if he hauls. <span class="key">ownership</span></span><span class="pts">EO 61%</span></li>
+          </ul>
+        </details>
+      </div>
+      <div class="nm-card stack">
+        <span class="state-label">DriverList · collapsed</span>
+        <details class="why"><summary>Why Player C as captain (3 drivers)</summary>
+          <ul class="drivers why-body">
+            <li><span class="sign good">+</span><span>xG 0.62 per 90 over the last 6. <span class="key">xG</span></span><span class="pts">+0.9</span></li>
+            <li><span class="sign good">+</span><span>Plays at home. <span class="key">fixture</span></span><span class="pts">+0.4</span></li>
+            <li><span class="sign bad">−</span><span>Subbed off before 70' in 3 of 6. <span class="key">minutes</span></span><span class="pts">−0.3</span></li>
+          </ul>
+        </details>
+        <span class="state-label">DriverList · unavailable</span>
+        <p class="sm muted">Drivers arrive with the optimiser (phase 3).</p>
+      </div>
+      <div class="nm-card stack">
+        <span class="state-label">StatusFlag · a / d / i / s / u / n</span>
+        <div class="row">
+          <span class="badge badge--good"><span class="dot" aria-hidden="true"></span>Available</span>
+          <span class="badge badge--risk"><span class="diamond" aria-hidden="true"></span>Doubtful · 50%</span>
+          <span class="badge badge--bad"><span class="icon-x" aria-hidden="true">✕</span>Injured</span>
+          <span class="badge badge--bad"><span class="icon-x" aria-hidden="true">✕</span>Suspended</span>
+          <span class="badge badge--neutral">Unavailable (left club)</span>
+          <span class="badge badge--neutral">Not in squad</span>
+        </div>
+        <span class="state-label">CardRisk / PriceMove / Ownership</span>
+        <div class="row">
+          <span class="badge badge--risk"><span class="diamond" aria-hidden="true"></span>4 yellows · ban risk until club game 19</span>
+          <span class="badge badge--good">▲ Price rise likely</span>
+          <span class="badge badge--bad">▼ Price fall likely</span>
+          <span class="badge">Top 100: 61% · capt 42%</span>
+          <span class="badge">Overall 23.4%</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== DEMO 1: TRANSFER SWAP -->
+  <section class="g-section" id="demo-swap" aria-labelledby="h-swap">
+    <header><h2 id="h-swap">Demo: transfer swap</h2><span class="sample-tag">Sample data</span><p>Try a move: the outgoing token leaves (120 ms), the incoming arrives (160 ms), and the XI projection, range and risk tween to their new values (240 ms). Reduced motion: instant, with "was → now".</p></header>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(340px,1fr))">
+      <div class="nm-card">
+        <div class="card-head"><h3>Trial squad · GW14</h3><span class="prov-chip">run r-0912 · model v2.3</span></div>
+        <div class="pitch" id="pitch" role="group" aria-label="Trial squad on the pitch"></div>
+        <div class="bench nm-well" id="bench" role="group" aria-label="Bench in order"></div>
+      </div>
+      <div class="nm-card stack" id="pvh">
+        <div class="card-head"><h3>Plan vs holding</h3><span class="badge" id="pvh-state">Holding</span></div>
+        <div class="metric">
+          <span class="caps">XI projection, GW14</span>
+          <div class="row"><span class="value md num" id="pvh-mean" aria-hidden="true">48.8</span><span class="delta delta--zero" id="pvh-delta" aria-hidden="true">= 0.0</span></div>
+          <span class="was" id="pvh-was" hidden></span>
+        </div>
+        <div class="range-row"><span class="lbl">Plan</span><div class="rangebar show-ghost" id="pvh-range"><div class="track"></div><div class="ghost"></div><div class="band"></div><div class="mean"></div></div><span class="nums" id="pvh-range-nums">35–64</span></div>
+        <div class="range-row"><span class="lbl">Hold</span><div class="rangebar" id="pvh-range-hold"><div class="track"></div><div class="band"></div><div class="mean"></div></div><span class="nums">35–64</span></div>
+        <div class="range-labels" style="padding-left:68px;padding-right:84px"><span>25</span><span>80 pts</span></div>
+        <div class="riskmeter" id="pvh-risk">
+          <div class="row" style="justify-content:space-between"><span class="sm text-2"><span class="diamond" style="color:var(--color-risk)" aria-hidden="true"></span> Chance worse than holding</span><strong class="num" id="pvh-risk-v">—</strong></div>
+          <div class="bar"><div class="fill fill-risk" style="width:0%"></div><div class="mid"></div></div>
+          <div class="scale"><span>0%</span><span>50%</span><span>100%</span></div>
+        </div>
+        <div class="sm text-2" id="pvh-beat">Beats holding: —</div>
+        <ul class="drivers" id="pvh-rules" aria-label="Rule checks">
+          <li><span class="sign good">✓</span><span>Max 3 per club</span><span class="pts"></span></li>
+          <li><span class="sign good">✓</span><span>Within budget</span><span class="pts" id="pvh-bank">bank £0.6m</span></li>
+          <li><span class="sign good">✓</span><span>Transfers</span><span class="pts" id="pvh-hits">1 free left</span></li>
+        </ul>
+        <div class="stack">
+          <button class="btn btn--primary" type="button" id="try-1">Try: Player D → Player Q (free)</button>
+          <button class="btn" type="button" id="try-2">Try: Player H → Player R (−4)</button>
+          <button class="btn btn--ghost" type="button" id="try-reset">Reset to my squad</button>
+        </div>
+        <p class="xs muted">Trial only. You make any transfer yourself in the FPL app.</p>
+        <p class="motion-note" id="swap-timing"></p>
+        <div class="sr-only" aria-live="polite" id="swap-live"></div>
+      </div>
+      <div class="nm-card stack">
+        <div class="card-head"><h3>XI points: plan vs holding</h3></div>
+        <div class="dist" id="overlay-dist"></div>
+        <div class="legend"><span><i class="legend-swatch-plan"></i>Plan (filled)</span><span><i class="legend-swatch-hold"></i>Holding (dashed outline)</span></div>
+        <p class="xs muted">The stored histograms morph from holding to plan in 240 ms.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== DEMO 2: RE-RANK -->
+  <section class="g-section" id="demo-rank" aria-labelledby="h-rank">
+    <header><h2 id="h-rank">Demo: options re-rank on filter</h2><span class="sample-tag">Sample data</span><p>Captain options. The order for each appetite comes from data (rank_safe / rank_balanced / rank_bold); rows slide to their new place in 280 ms (FLIP). Reduced motion: instant reorder plus "▲2 / ▼1" markers.</p></header>
+    <div class="nm-card stack">
+      <div class="row" style="justify-content:space-between">
+        <div class="row">
+          <span class="sm text-2" id="lbl-app">Appetite</span>
+          <div class="toggle-group" role="radiogroup" aria-labelledby="lbl-app" id="appetite">
+            <button type="button" role="radio" aria-checked="false" data-mode="safe" tabindex="-1">Safe</button>
+            <button type="button" role="radio" aria-checked="true" data-mode="balanced" tabindex="0">Balanced</button>
+            <button type="button" role="radio" aria-checked="false" data-mode="bold" tabindex="-1">Bold</button>
+          </div>
+        </div>
+        <div class="row">
+          <span class="sm text-2" id="lbl-show">Show</span>
+          <div class="toggle-group" role="radiogroup" aria-labelledby="lbl-show" id="showset">
+            <button type="button" role="radio" aria-checked="true" data-show="owned" tabindex="0">My XI</button>
+            <button type="button" role="radio" aria-checked="false" data-show="all" tabindex="-1">Include targets</button>
+          </div>
+        </div>
+      </div>
+      <p class="xs muted" id="mode-help">Balanced = highest mean captain points. Captain points are doubled by the model, not by the page.</p>
+      <ol class="rank-list" id="cap-list" aria-label="Captain options"></ol>
+      <p class="motion-note" id="rank-timing"></p>
+      <div class="sr-only" aria-live="polite" id="rank-live"></div>
+    </div>
+  </section>
+
+  <!-- ===================================================== DEMO 3: DISTRIBUTION -->
+  <section class="g-section" id="demo-dist" aria-labelledby="h-dist">
+    <header><h2 id="h-dist">Demo: distribution builds from simulation results</h2><span class="sample-tag">Sample data</span><p>Stored histogram bins grow left to right (160 ms each, 120 ms total stagger); P10, P90 and mean markers fade in at the end. Total 280 ms. Reduced motion: final chart at once.</p></header>
+    <div class="grid grid-2">
+      <div class="nm-card stack">
+        <div class="card-head"><h3>Player C · GW14 points</h3><span class="sm text-2 num"><span id="sim-count">0</span> sims</span></div>
+        <div class="dist" id="dist-main" role="img" aria-label="Points distribution for Player C: mean 5.2, P10 1, P90 11, haul 16 percent, blank 31 percent"></div>
+        <div class="legend"><span><i class="legend-swatch-bad"></i>Blank (≤2 pts) 31%</span><span><i class="legend-swatch-band"></i>3–9 pts</span><span><i class="legend-swatch-good"></i>Haul (10+) 16%</span></div>
+        <div class="row"><button class="btn btn--primary" type="button" id="dist-build">Build from 5,000 sims</button><button class="btn" type="button" id="dist-table-btn" aria-expanded="false" aria-controls="dist-table">Show as table</button></div>
+        <table class="data" id="dist-table" hidden><caption class="sr-only">Share of simulations by points</caption><thead><tr><th>Points</th><th class="num">Share</th></tr></thead><tbody></tbody></table>
+        <p class="motion-note" id="dist-timing"></p>
+      </div>
+      <div class="grid" style="gap:var(--space-gutter)">
+        <div class="nm-card stack">
+          <span class="state-label">DistributionChart · loading</span>
+          <div class="nm-well" style="height:120px;padding:12px;display:flex;align-items:flex-end;gap:6px" aria-label="Loading chart">
+            <div class="skel" style="flex:1;height:30%"></div><div class="skel" style="flex:1;height:60%"></div><div class="skel" style="flex:1;height:80%"></div><div class="skel" style="flex:1;height:55%"></div><div class="skel" style="flex:1;height:35%"></div><div class="skel" style="flex:1;height:20%"></div>
+          </div>
+        </div>
+        <div class="nm-card stack">
+          <span class="state-label">DistributionChart · no simulations yet</span>
+          <div class="nm-well" style="height:120px;display:grid;place-items:center;padding:12px;text-align:center"><span class="sm muted">No simulation stored for this player and GW.<br>Simulations arrive in phase 2 (<code>make sim</code>).</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== PLAYERS & TRANSFERS -->
+  <section class="g-section" id="players" aria-labelledby="h-players">
+    <header><h2 id="h-players">Players and transfers</h2><span class="sample-tag">Sample data</span></header>
+    <div class="grid grid-3">
+      <div class="nm-card">
+        <span class="state-label">PlayerRow / CandidateRow states</span>
+        <div class="prow"><div><div class="nm">Player A</div><div class="meta">GKP · ALP · sell £4.6m</div></div><span class="num sm">3.9 <span class="muted xs">1–7</span></span><button class="btn btn--sm" type="button">Sell</button></div>
+        <div class="prow is-selected"><div><div class="nm">Player D <span class="badge badge--accent">Selected</span></div><div class="meta">MID · GRN · sell £6.1m</div></div><span class="num sm">4.1 <span class="muted xs">1–9</span></span><button class="btn btn--sm" type="button">Sell</button></div>
+        <div class="prow"><div><div class="nm">Player F <span class="badge badge--risk"><span class="diamond" aria-hidden="true"></span>75%</span></div><div class="meta">DEF · DLT · sell £4.9m</div></div><span class="num sm">3.2 <span class="muted xs">0–8</span></span><button class="btn btn--sm" type="button">Sell</button></div>
+        <div class="prow is-out"><div><div class="nm">Player H</div><div class="meta">MID · HLX · OUT in trial</div></div><span class="num sm">4.0</span><button class="btn btn--sm" type="button">Undo</button></div>
+        <div class="prow is-dim"><div><div class="nm">Player S</div><div class="meta">MID · IVY · £9.4m · over budget by £1.2m</div></div><span class="num sm">5.0</span><button class="btn btn--sm" type="button" disabled>Try</button></div>
+        <div class="prow"><div><div class="nm">Player Q</div><div class="meta">MID · HLX · £7.1m · no projection yet</div></div><span class="sm muted">—</span><button class="btn btn--sm" type="button">Try</button></div>
+      </div>
+      <div class="nm-card stack">
+        <span class="state-label">TransferCard · free</span>
+        <div class="transfer">
+          <div class="side out nm-well"><span class="lbl">▼ OUT</span><div class="nm">Player D</div><div class="xs muted">sell £6.1m</div></div>
+          <span class="arrow" aria-hidden="true">→</span>
+          <div class="side in nm-well"><span class="lbl">▲ IN</span><div class="nm">Player Q</div><div class="xs muted">£6.5m</div></div>
+        </div>
+        <div class="row"><span class="delta delta--good">▲ +1.9 GW14</span><span class="delta delta--good">▲ +4.6 next 6</span><span class="badge">Free transfer</span></div>
+        <span class="state-label">TransferCard · hit</span>
+        <div class="row"><span class="badge badge--bad">−4 hit</span><span class="sm text-2">Net vs holding</span><span class="delta delta--bad">▼ −1.6</span></div>
+        <span class="state-label">TransferCard · hold is best</span>
+        <div class="nm-well" style="padding:12px"><strong class="sm">Recommended: no transfer</strong><p class="sm text-2">Bank it: 2 free transfers next GW. Best move found gains +0.3 (P10–P90 −6 to +7).</p></div>
+      </div>
+      <div class="nm-card stack">
+        <span class="state-label">Plan vs holding · evaluating / invalid / error</span>
+        <div class="nm-well evaluating" style="padding:12px"><div class="row"><span class="value num" style="font-size:var(--text-2xl);font-weight:700">55.9</span><span class="badge">Evaluating…</span></div><p class="xs muted">Previous numbers dimmed until the API answers.</p></div>
+        <ul class="drivers nm-well" style="padding:12px" aria-label="Invalid plan example">
+          <li><span class="sign bad">✕</span><span>4 players from Club HLX: max 3</span><span></span></li>
+          <li><span class="sign bad">✕</span><span>Over budget by £0.4m</span><span></span></li>
+          <li><span class="sign good">✓</span><span>Squad shape 2/5/5/3</span><span></span></li>
+        </ul>
+        <div class="alert alert--error"><span class="ic" aria-hidden="true">✕</span><div><strong>Couldn't evaluate this plan</strong><p>Error id e-21c4. Your trial moves are kept.</p></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== COMPARE -->
+  <section class="g-section" id="compare" aria-labelledby="h-compare">
+    <header><h2 id="h-compare">Player compare</h2><span class="sample-tag">Sample data</span><p>Shared scales; "▲ highest" / "▼ lowest" only where better is unambiguous; missing data says which phase brings it.</p></header>
+    <div class="nm-card">
+      <div class="row" style="margin-bottom:12px">
+        <span class="badge">Player C ✕</span><span class="badge">Player K ✕</span><span class="badge">Player Q ✕</span>
+        <button class="btn btn--sm" type="button">+ Add player</button>
+        <div class="toggle-group" role="group" aria-label="Horizon"><button type="button" aria-pressed="true">This GW</button><button type="button" aria-pressed="false">Next 6</button></div>
+      </div>
+      <div class="table-wrap nm-well"><table class="data" id="compare-table"></table></div>
+    </div>
+  </section>
+
+  <!-- ===================================================== PLAN AHEAD -->
+  <section class="g-section" id="plan" aria-labelledby="h-plan">
+    <header><h2 id="h-plan">Plan ahead</h2><span class="sample-tag">Sample data</span></header>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+      <div class="nm-card stack">
+        <span class="state-label">FTBank · 2 of max 5 banked</span>
+        <div class="pips" role="img" aria-label="2 free transfers banked, maximum 5"><span class="pip on"></span><span class="pip on"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
+        <p class="sm text-2">Under path 1: GW14 2 → GW15 1 → GW16 2 → GW17 3</p>
+        <span class="state-label">FTBank · no projection yet</span>
+        <p class="sm muted">Free transfers available need the transfer planner (phase 3).</p>
+      </div>
+      <div class="nm-card stack span-all">
+        <span class="state-label">ChipTimeline · gain per GW (mean, P10–P90) · recommended outlined · used · expiry</span>
+        <div class="chiptl" role="group" aria-label="Chip gain by gameweek, GW14 to GW19; chips expire after GW19">
+          <span class="h">Chip</span><span class="h">GW14</span><span class="h">GW15</span><span class="h">GW16</span><span class="h">GW17</span><span class="h">GW18</span><span class="h">GW19</span><span></span>
+          <span class="name">Free Hit</span><span class="cell"><span class="g">+2.1</span>−4…+9</span><span class="cell"><span class="g">+4.8</span>−2…+12</span><span class="cell rec"><span class="g">+6.0</span>0…+14<br><b style="color:var(--color-accent)">Recommended</b></span><span class="cell"><span class="g">+3.9</span>−3…+11</span><span class="cell"><span class="g">+2.7</span>−4…+10</span><span class="cell"><span class="g">+3.3</span>−3…+10</span><span class="expiry" aria-label="Expires after GW19"><span>expires</span></span>
+          <span class="name">Wildcard</span><span class="cell used" style="grid-column:span 6">Used GW8</span><span class="expiry"></span>
+          <span class="name">Bench Boost</span><span class="cell"><span class="g">+5.1</span>1…+10</span><span class="cell"><span class="g">+4.4</span>0…+9</span><span class="cell"><span class="g">+4.0</span>0…+9</span><span class="cell"><span class="g">+6.2</span>1…+12</span><span class="cell"><span class="g">+4.9</span>0…+10</span><span class="cell rec"><span class="g">+7.5</span>2…+14<br><b style="color:var(--color-accent)">Recommended</b></span><span class="expiry"></span>
+          <span class="name">Triple Captain</span><span class="cell"><span class="g">+5.6</span>0…+16</span><span class="cell"><span class="g">+4.9</span>0…+14</span><span class="cell"><span class="g">+5.2</span>0…+15</span><span class="cell"><span class="g">+5.0</span>0…+15</span><span class="cell"><span class="g">+4.7</span>0…+14</span><span class="cell"><span class="g">+5.3</span>0…+15</span><span class="expiry"></span>
+        </div>
+      </div>
+      <div class="nm-card stack span-all">
+        <span class="state-label">FixtureGrid · FDR number always printed · blank and double GWs · cells on path 1 outlined</span>
+        <div class="table-wrap nm-well"><table class="data fdr-grid" id="fdr-table"></table></div>
+      </div>
+      <div class="nm-card stack span-all">
+        <span class="state-label">TransferPathList · top paths (re-rank uses the same FLIP motion as the captain demo)</span>
+        <ol class="rank-list" id="path-list"></ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== MODEL TRUST -->
+  <section class="g-section" id="trust" aria-labelledby="h-trust">
+    <header><h2 id="h-trust">Model trust</h2><span class="sample-tag">Sample data</span></header>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(340px,1fr))">
+      <div class="nm-card stack span-all">
+        <div class="row" style="justify-content:space-between">
+          <div class="row"><strong>Champion v2.3</strong><span class="badge">params v4</span><span class="prov-chip">last run r-0912 · inputs sha256:5a1e…</span><span class="badge">7 GWs graded</span></div>
+          <span class="sm text-2">Points error is within the expected range over 7 GWs.</span>
+        </div>
+        <div class="alert alert--phase"><span class="ic" aria-hidden="true">i</span><div><strong>Not enough evidence yet (state example)</strong><p>3 of 6 GWs graded. Judge the model on 6+ GWs, never on one week.</p></div></div>
+      </div>
+      <div class="nm-card stack">
+        <div class="card-head"><h3>Points error by GW (MAE)</h3><label class="switch"><input type="checkbox" id="toggle-challenger" checked> Challenger</label></div>
+        <div class="chart" id="trend-chart" role="img" aria-label="Mean absolute error per gameweek, champion and challenger"></div>
+        <div class="legend"><span><i style="background:var(--color-series-1)"></i>Champion v2.3 (solid)</span><span><i class="legend-swatch-hold"></i>Challenger c-17 (dashed)</span><span><i style="background:var(--color-series-1);opacity:.25"></i>90% CI</span></div>
+      </div>
+      <div class="nm-card stack">
+        <div class="card-head"><h3>Calibration</h3>
+          <div class="toggle-group" role="radiogroup" aria-label="Event" id="calib-event">
+            <button type="button" role="radio" aria-checked="true" data-ev="cs" tabindex="0">Clean sheet</button>
+            <button type="button" role="radio" aria-checked="false" data-ev="p60" tabindex="-1">P60</button>
+            <button type="button" role="radio" aria-checked="false" data-ev="gi" tabindex="-1">Goal inv.</button>
+          </div>
+        </div>
+        <div class="chart" id="calib-chart" role="img" aria-label="Reliability diagram: predicted probability against observed frequency"></div>
+        <p class="xs muted">Diagonal = perfectly calibrated. Labels show the number of predictions per bin. <span id="brier"></span></p>
+      </div>
+      <div class="nm-card stack">
+        <h3>Scorecard (MAE by component × position)</h3>
+        <div class="table-wrap"><table class="data" id="scorecard"></table></div>
+      </div>
+      <div class="nm-card stack">
+        <h3>Champion vs challenger</h3>
+        <div id="cc-cards" class="stack"></div>
+      </div>
+      <div class="nm-card stack">
+        <h3>Version history (last 5)</h3>
+        <ol class="drivers" style="list-style:none">
+          <li><span class="sign" style="color:var(--color-accent)">●</span><span><strong>v2.3</strong> champion since GW12 · params v4</span><span class="pts xs">current</span></li>
+          <li><span class="sign">○</span><span>v2.2 · GW10–11</span><span></span></li>
+          <li><span class="sign bad">↺</span><span>v2.1 rolled back at GW10: points error rose two GWs running</span><span class="pts xs">rollback</span></li>
+          <li><span class="sign">○</span><span>v2.0 · GW6–9</span><span></span></li>
+          <li><span class="sign">○</span><span>v1.0 · GW1–5</span><span></span></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== OVERLAYS -->
+  <section class="g-section" id="overlays" aria-labelledby="h-ov">
+    <header><h2 id="h-ov">Overlays</h2><p>Flat, bordered, lighter surface; never neumorphic. Open with 120 ms fade, no scale.</p></header>
+    <div class="grid grid-3">
+      <div class="nm-card stack">
+        <span class="state-label">Tooltip / glossary term</span>
+        <span class="sm">Range <abbr title="10th to 90th percentile of simulated points" style="text-decoration:underline dotted;cursor:help">P10–P90</abbr></span>
+        <div class="nm-overlay sm" role="tooltip">P10–P90: in 8 of 10 simulations the points fall in this range. Haul = 10+ points; blank = 2 or fewer (thresholds from the model).</div>
+      </div>
+      <div class="nm-card stack">
+        <span class="state-label">ConfirmDialog (AlertDialog)</span>
+        <div class="nm-overlay stack" role="alertdialog" aria-labelledby="dlg-t" aria-describedby="dlg-d" style="padding:20px">
+          <strong id="dlg-t">Reset the trial squad?</strong>
+          <p class="sm text-2" id="dlg-d">This clears 2 trial moves. Nothing changes on your FPL account.</p>
+          <div class="row"><button class="btn" type="button">Keep trial</button><button class="btn btn--primary" type="button">Reset to my squad</button></div>
+        </div>
+      </div>
+      <div class="nm-card stack">
+        <span class="state-label">Toast</span>
+        <div class="nm-overlay row" role="status"><span class="sign good" style="color:var(--color-good)">✓</span><span class="sm">Plan copied as text. Make the changes in the FPL app.</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <pattern id="hatch-bad" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="rgba(240,138,93,0.35)"></rect><rect width="3" height="6" fill="#F08A5D"></rect>
+    </pattern>
+  </defs>
+</svg>
+<script src="gallery.js"></script>
+</body>
+</html>

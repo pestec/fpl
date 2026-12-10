@@ -1,17 +1,20 @@
 """Silver build: bronze -> validated silver Parquet + DuckDB `silver.*` tables.
 
-`uv run python -m fpl_intel.transform.build` (= `make build`). See docs/contracts/silver.md.
+`uv run python -m fpl_intel.transform.build [--team ID[,ID]]` (= `make build`). Builds every team
+found in bronze; `--team` asserts those teams are present. See docs/contracts/silver.md.
 The whole silver layer is rebuilt on every run; builders read bronze only (via ingest/bronze.py).
 """
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import logging
 import os
 import shutil
 import time
+from collections.abc import Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -21,10 +24,11 @@ from types import ModuleType
 import duckdb
 import polars as pl
 
-from fpl_intel.paths import data_dir, duckdb_path, silver_dir
+from fpl_intel.paths import data_dir, duckdb_path, parse_team_ids, silver_dir
 from fpl_intel.transform.context import BuildContext
 from fpl_intel.transform.schemas import SilverValidationError, table_spec, validate
 from fpl_intel.transform.silver import (
+    entries,
     fixtures,
     gameweeks,
     my_entry_gw,
@@ -55,6 +59,7 @@ SILVER_TABLES: dict[str, ModuleType] = {
     "team_gw": team_gw,
     "my_entry_gw": my_entry_gw,
     "my_squad": my_squad,
+    "entries": entries,
     "top100_picks": top100_picks,
 }
 
@@ -87,13 +92,17 @@ def _data_dir_override(path: Path | str | None):
             os.environ["FPL_DATA_DIR"] = previous
 
 
-def build_silver(data_dir: Path | str | None = None) -> dict[str, TableFingerprint]:
+def build_silver(
+    data_dir: Path | str | None = None, teams: Sequence[int] | None = None
+) -> dict[str, TableFingerprint]:
     """Rebuild every implemented silver table from bronze. Raises SilverValidationError on failure.
 
-    Nothing is written unless every implemented table validates.
+    Nothing is written unless every implemented table validates. Per-team tables hold every team
+    found in bronze; `teams` additionally requires those teams to be present (else it raises).
     """
     with _data_dir_override(data_dir):
-        ctx = BuildContext()
+        ctx = BuildContext(require_teams=tuple(teams or ()))
+        ctx.team_ids()  # fail early on a requested team that cannot be built
         for name, module in SILVER_TABLES.items():
             spec = table_spec(name, module)  # fails loudly if COLS / PK are missing
             try:
@@ -200,6 +209,8 @@ def _write(tables: dict[str, pl.DataFrame]) -> dict[str, TableFingerprint]:
         (tmp_dir / MANIFEST_NAME).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         _replace_duckdb_tables(tmp_dir, list(tables))  # connection closed before the swap
         had_previous = out_dir.exists()
+        if (out_dir / ".gitkeep").exists():  # tracked placeholder must survive the swap
+            (tmp_dir / ".gitkeep").touch()
         if had_previous:
             _retry_fs(lambda: out_dir.rename(old_dir))
         try:
@@ -215,10 +226,19 @@ def _write(tables: dict[str, pl.DataFrame]) -> dict[str, TableFingerprint]:
     return prints
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Build silver from bronze (every team in bronze).")
+    parser.add_argument(
+        "--team", default=None, help="comma-separated team ids that must be present in bronze"
+    )
+    args = parser.parse_args(argv)
+    try:
+        teams = parse_team_ids(args.team)
+    except ValueError as exc:
+        parser.error(str(exc))  # usage error: exit code 2
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
-        prints = build_silver()
+        prints = build_silver(teams=teams)
     except SilverValidationError as exc:
         log.error("silver build failed: %s", exc)
         return 1
