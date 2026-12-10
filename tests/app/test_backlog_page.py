@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 
@@ -38,7 +39,11 @@ def test_page_renders(docs):
         "Recent activity",
     ]
     metrics = {m.label: m.value for m in at.metric}
-    assert metrics["Phases done"] == "2 / 5"
+    n_phases = len(
+        re.findall(r"^## Phase \d+", (docs / "phases.md").read_text(encoding="utf-8"), re.M)
+    )
+    assert re.fullmatch(r"\d+ / \d+", metrics["Phases done"])
+    assert int(metrics["Phases done"].split(" / ")[1]) == n_phases
     assert int(metrics["Open backlog items"]) >= 1
     assert any("land in `docs/backlog.md` as `proposed`" in c.value for c in at.caption)
     assert len(at.dataframe) >= 3
