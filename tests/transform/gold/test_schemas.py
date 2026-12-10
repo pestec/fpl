@@ -22,6 +22,16 @@ CONTRACT_PK = {
     "sim_player": ("run_id", "player_id", "gw_from", "gw_to"),
     "sim_hist": ("run_id", "subject_type", "subject_id", "basis", "gw_from", "gw_to", "bin"),
     "sim_squad": ("run_id", "team_id", "plan_id", "gw_from", "gw_to"),
+    # phase 3 (contract gold-phase3 s2-s7)
+    "entry_state": ("run_id", "team_id"),
+    "plans": ("run_id", "team_id", "plan_id", "gw"),
+    "plan_moves": ("run_id", "team_id", "plan_id", "gw", "direction", "player_id"),
+    "lineup": ("run_id", "team_id", "plan_id", "gw", "player_id"),
+    "captain": ("run_id", "team_id", "plan_id", "player_id"),
+    "chip_values": ("run_id", "team_id", "chip", "gw"),
+    "template": ("run_id", "player_id"),
+    "card_risk": ("run_id", "player_id"),
+    "price_watch": ("run_id", "player_id"),
 }
 
 

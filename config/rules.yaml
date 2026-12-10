@@ -15,6 +15,10 @@ transfers:
   free_per_gw: 1
   max_banked_free: 5
   hit_cost: 4
+  # Chips whose gameweek does not use up a free transfer: the banked FTs carry over unchanged
+  # (owner Q-P3-1, 2026-12-10; the current FPL rule as we read it). Bench Boost and Triple
+  # Captain weeks are ordinary transfer weeks.
+  chips_keep_banked: [wildcard, freehit]
 
 prices:
   # sell price = purchase price + half the rise, rounded down to 0.1m; no profit on falls
