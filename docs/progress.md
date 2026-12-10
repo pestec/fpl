@@ -17,6 +17,20 @@ Template:
 
 ---
 
+## 2026-12-10 — Merges: M3, T3b, P0 (params v2); tracker; TS1 started
+- **M3** (`worktree-agent-a181e13d9f354d38c`, ca3ec1d) → 7ca12fd. backend-engineer; QA PASS (same-bronze hashes
+  identical for all 11 tables; stale tables dropped). Live silver rebuilt. Contract docs still say
+  `my_*` — tech-lead follow-up.
+- **T3b** (`worktree-agent-a9e8573621af0bfd0`, 5f50232) → 6e5a91e. quant-researcher; QA PASS. Top-5 paths via
+  no-good cuts on the GW+1 set; `plans.horizon_net_xpts`, `horizon_hits` (gold PLANS schema follow-up);
+  700×6 top-5 105–122 s all optimal — alternatives run in full/async mode only (tech-lead decision).
+- **P0** (`worktree-agent-af3a5aae074bffcfa`, e550327, containing 8b491d4) → 4c3a743, **owner approved**.
+  params v2, `bonus.scale: 1`; repro profile keeps scale 0. After merge: 956 passed, lint green; `make repro`
+  unchanged (MAPE 4.01 %, XI 56.96, Barnes/Rogers FAIL as documented); holdout GW6–14 champion bias −0.434.
+- CM1 CLAUDE.md edits merged (88077ef, owner approved). `docs/tracker.md` added (all activities, agents,
+  owner notes). Owner asked for test cost cuts: TS1 dispatched. L15b (GW15 on v2) dispatched.
+  Owner asked tech-lead to push: declined (hard rule); owner pushes.
+
 ## 2026-12-10 — Plan — owner answers acted on; roadmap; GW15 logged
 - Source: `docs/strategy/2026-12-10-owner-answers-for-tech-lead.md` (Q-S1–Q-S9, ADRs 0001–0005).
 - **GW15 logged before the deadline (L15, ops-runner):** projection run `20261210T185143Z-projection-gw15`

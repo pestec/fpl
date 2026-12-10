@@ -120,10 +120,10 @@ in the same line after `→ tech-lead:`.
 ## In progress and waiting
 
 ### TR-016 — Params v2: full bonus in live projections
-- status: waiting-owner
+- status: done
 - phase: 3
 - agent: quant-researcher
-- ref: P0 (QA passed; needs your approval to merge)
+- ref: P0 4c3a743 (owner approved 2026-12-10)
 - notes:
 
 ### TR-017 — Launch scoreboard: model vs simple baselines (`make scoreboard`)
