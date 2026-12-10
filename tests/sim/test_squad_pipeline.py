@@ -267,8 +267,11 @@ def test_projection_run_without_sims_is_refused(env) -> None:
 @pytest.fixture
 def synthetic_project_step():
     registry.register("project", synthetic_project, VERSIONS)
+    # the analysis step needs the full silver (tests/analysis/test_pipeline.py covers it)
+    registry.register("analysis", lambda run: None, {"analysis": "stub"})
     yield
     registry.unregister("project")
+    registry.unregister("analysis")
 
 
 def test_make_sim_end_to_end(env, synthetic_project_step, caplog) -> None:
