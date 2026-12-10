@@ -17,6 +17,20 @@ Template:
 
 ---
 
+## 2026-12-10 — Phase 3 — R2a merged (RB-001 part 1: attack-rate windows) · live silver rebuilt
+- Branch `worktree-agent-a1366b646c81b497d` (9515c7e, 786d88c) → main 208eb8f; worktree removed.
+  quant-researcher; qa-reviewer PASS (all numbers reproduced).
+- Result `docs/research/results/RB-001.md`: **champion blend kept**. C2 recent-only worse (attack sq err
+  60+ +0.023 [+0.004, +0.042]; top-20 −0.128 [−0.217, −0.050]); C1 season, C3 decay 4/8 span 0.
+  More weight on recent form → worse. R2b (C4 shrinkage, C5 finishing) should start from blend/season.
+- Evidence: main after merge **907 passed, 1 skipped, 1 xfailed; lint green**. `make build` re-run on
+  live bronze after the merge (adds `gameweeks.total_players`).
+- **P0 reconcile list (for its finisher):** keep VARIANTS union incl. `bonus1`/`bonus05`/`bonus0` (R1/R2a
+  use them) plus P0's `v1`; `attack_sweep.py` must call `reference_check(..., profile=None)`; update
+  RB-001.md wording ("base = champion, params v2"); re-run `make test` and both sweeps.
+- Minor: RB-001 C2 |bias| on total/all slightly worse, not stated; holdout `gw_rows` docstring wrap.
+- Open at stop: T3a with QA (pool-vs-full-market check, CBC threads change); P0 awaiting owner.
+
 ## 2026-12-10 — Phase 3 — T7 merged (analysis tables)
 - Branches `worktree-agent-a2be14b31bfe4340d` (31fb897) + fix `worktree-agent-aa9fead2b41050e47`
   (0977057, bb1c738) → main 14ef6bf; both worktrees and branches removed.
