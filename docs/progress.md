@@ -17,6 +17,19 @@ Template:
 
 ---
 
+## 2026-12-11 — Phase 3 — T10a merged (beam-search baseline)
+- `worktree-agent-af190649b10e14719` (d3dad52, 538417f) → 65078f3. quant-researcher (the first agent hit the turn
+  limit with uncommitted code; a finisher copied the three files unchanged into its own worktree, then 29 tests
+  passed first time); QA PASS (1054 passed on a scratch merge).
+- `optimise/beam.py`: hold/single/double per GW, beam 10, 10 candidates per position (new `optimise.beam` keys
+  only, no version bump). Its output is built by the IP's own `_frames`, and it raises if its search score drifts from that
+  objective. Synthetic markets, IP − beam: 0.011, 0, 4.889, 1.117; 700×6: 14.5 (beam 0.9 s vs IP 37 s).
+- **main after merge: 1054 passed, 1 skipped, 1 xfailed.**
+- Follow-ups: T10b replay must report the 700×6-style gaps on real GWs (gate evidence); `compare()` is p1 only;
+  `transfers._frames` uses a literal `ft − free + 1` (should read `rules.free_per_gw`; same small fix as the
+  `LAST_GW` literals). The old worktree `agent-aec26134b6bca8914` holds only the uncommitted copies (already in
+  main); removing it needs `--force`, so it is left to the owner.
+
 ## 2026-12-11 — Merges: W5a prediction log, T5 plan sims · T4b held for TS2
 - **W5a** (`worktree-agent-a493248cc7660f807`, ec22967) → a219639. backend-engineer; QA PASS (1004 passed on a
   scratch merge). `learn/predlog.py`, `gold.predictions` (LOG_TABLES, never written by a run), auto-log in
