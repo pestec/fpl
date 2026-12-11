@@ -17,6 +17,16 @@ Template:
 
 ---
 
+## 2026-12-11 — Phase 3/4 — specs written; T4b, T5, T10a, W5a dispatched
+- Owner said go (2026-12-11). Commit c2c0721: `docs/tasks/phase-3.md` specs for T4b, T5 (detail), T10a
+  and T3c; contract `gold-phase3.md` v0.5 (second chip set, sim_squad `horizon`, horizons on plan tables,
+  hold-rule params); new `docs/contracts/predictions.md` v0.1; new `docs/tasks/phase-4.md` (W5a).
+- Dispatched in parallel: T4b, T5, T10a (quant-researcher ×3), W5a (backend-engineer, includes the GW15 backfill).
+  Three of them touch `transform/gold/schemas.py`, each on a different table entry. Expect small merge
+  conflicts; merge one at a time with `make test` between them.
+- **For the owner at the gate:** the T3c hold rule reads "−4 needs ≥ +6" as gain net of the hit, scaling
+  per paid transfer (−8 needs +12); free-transfer plans need gain > 0 only.
+
 ## 2026-12-10 — Tooling — TS1 merged (cheaper tests)
 - Branch `worktree-agent-ab01be54bd294e3dd` (b4b6e18, 669f74f) → 5e15831. backend-engineer; QA PASS (scratch merge,
   989 passed twice, lint green). Owner-authorised hook change: edits run only the mapped test folder/file
