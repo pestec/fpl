@@ -96,18 +96,28 @@ Phase-2 §8 columns, now with one row per plan (`hold`, `p1`…). Squads and cap
 `delta_vs_hold_mean`, `beats_hold_pct`, `worse_than_hold_pct` use common random numbers (phase-2 §9
 keyed streams), so the deltas are paired.
 
-## 6. `gold.chip_values` — PK `(run_id, team_id, chip, gw)` — producer: T4
-One row per chip in `rules.chips.names` per horizon GW. `available Boolean` (entry_state, the GW in
-the same half and ≤ expiry). `expires_after_gw Int32 nullable`. `baseline_xpts Float64` = the p1
-plan's net_xpts that GW. `chip_xpts Float64`, and `gain_xpts = chip_xpts − baseline_xpts`:
+## 6. `gold.chip_values` — PK `(run_id, team_id, chip, gw)` — producer: T4, T4b (v0.5)
+One row per chip in `rules.chips.names` per horizon GW. Halves: GW ≤ `rules.chips.first_set_expires_after_gw`
+is the first half, later GWs the second (`last_gw` = `season_last_gw(silver gameweeks)`, the max `gw`;
+an input to `chip_values`, required when the horizon crosses the split).
+- **Same half as `target_gw`:** `available` and `expires_after_gw` come from `entry_state.chips_json`
+  (available, and gw ≤ expiry).
+- **Later half:** a fresh set; every chip `available`, `expires_after_gw = last_gw`.
+- An earlier half than target, or a GW past `last_gw`, raises.
+`baseline_xpts Float64` = the p1 plan's net_xpts that GW. `chip_xpts Float64`, and `gain_xpts = chip_xpts − baseline_xpts`:
 - freehit: the best 1-GW squad IP, budget = squad_sell_value + bank, no 3/club relief, XI + captain.
+  A time-limited solve keeps its feasible value floored at the baseline; infeasible raises.
 - wildcard: the horizon objective of an unlimited-transfer squad IP from that GW (no hits), minus p1's.
-  Reported as horizon gain on the row of that GW.
+  Reported as horizon gain on the row of that GW. Not floored.
 - bboost: p1's bench xpts that GW.
-- 3xc: p1 captain's xpts that GW (the extra ×1).
-`recommend Utf8`: `play` if available, gain > 0 and this GW has the max gain among the available
-horizon GWs ≤ expiry; `unavailable`; else `hold`. If the chip expires inside the horizon and has never
-been `play`, the report warns "use or lose by GW{expiry}". No chip is ever played automatically.
+- 3xc: (`rules.chips.triple_captain_multiplier` − `rules.squad.captain_multiplier`) × p1 captain's xpts that GW.
+`solver_status Utf8 nullable`: `optimal`/`time_limit` on valued freehit and wildcard rows; null on
+bboost/3xc rows and on unavailable rows.
+`recommend Utf8`: `play` if available, gain > 0 and this GW has the max gain among that chip's available
+horizon GWs **in the same half** (tie → earliest GW), so at most one `play` per (chip, half);
+`unavailable`; else `hold`. Expiry warnings are per (chip, half): if a half's set expires inside the
+horizon and has never been `play`, the report warns "use or lose by GW{expiry}". Consumers key warnings
+on (chip, expires_after_gw), never chip alone. No chip is ever played automatically.
 
 ## 7. Analysis tables (projection run, team-agnostic) — producer: T7 (backend)
 - `gold.template` PK `(run_id, player_id)`: from `silver.top100_picks` at the latest GW ≤ as_of_gw.

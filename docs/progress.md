@@ -17,6 +17,30 @@ Template:
 
 ---
 
+## 2026-12-11 — Merges: W5a prediction log, T5 plan sims · T4b held for TS2
+- **W5a** (`worktree-agent-a493248cc7660f807`, ec22967) → a219639. backend-engineer; QA PASS (1004 passed on a
+  scratch merge). `learn/predlog.py`, `gold.predictions` (LOG_TABLES, never written by a run), auto-log in
+  `make sim`, `make log-predictions`. **GW15 backfilled live:** `20261210T185143Z` (v1) and
+  `20261210T192414Z` (v2), 4,074 rows each (679 players × GW15–20), all `logged_at` < deadline 12-12 13:30 UTC;
+  official = 192414Z. Contract notes to fold into predictions v0.2: model_version = player_points version;
+  first fixture = lowest fixture_id (club_id, p_available too); xpts = Σ components tested not schema-checked;
+  missing deadline → NotEligible; strict `<`.
+- **T5** (`worktree-agent-aa917a56c7edc73b5`, 9080a3d) → 61a6f45. quant-researcher (hit the turn limit
+  while its background suite ran, then reported); QA PASS (hold path byte-identical to main, 1025 passed).
+  `sim/plans.py` (`simulate_plans`, `sim_plans`); `sim_squad.horizon` + new PK. 6 plans × 6 GWs × 5,000 sims
+  in 0.32 s. **main after merge: 1025 passed, 1 skipped, 1 xfailed.** Notes for T6/T3c: sim_hist subject_id
+  needs the horizon; `position` absent from `gold.lineup` (taken from projections); T6 writes sim_squad
+  only via `sim_plans` in full decision runs; `weekly_report.py:323` must filter by horizon.
+- **T4b** (`worktree-agent-a78a1e35d315de255`, 3c23d35): QA found no code issue but BLOCKED on
+  `test_transfers.py::test_full_market_700_players_six_gws` (asserts `optimal`; 5 × 60 s-limited solves that
+  hit `time_limit` under load). It also failed alone on main+W5a without T4b, so this is load, not T4b.
+  **TS2** (quant-researcher, tests only) dispatched to make the 700-player tests load-robust; T4b merges after TS2.
+  Contract §6 body rewritten to match v0.5 (QA finding). Follow-up: `LAST_GW = 38` literals in
+  `analysis/entry_state.py` and `transform/gold/runs.py` → read silver gameweeks.
+- T10a hit the turn limit with uncommitted code; a finisher agent is testing and committing it.
+- QA left branches `qa-scratch-w5a` (worktree `C:/Users/Cosmin/Desktop/scratch-qa-w5a`) and `qa-t5-merge`;
+  they need `-D`/`--force` to delete, so they are left to the owner.
+
 ## 2026-12-11 — Phase 3/4 — specs written; T4b, T5, T10a, W5a dispatched
 - Owner said go (2026-12-11). Commit c2c0721: `docs/tasks/phase-3.md` specs for T4b, T5 (detail), T10a
   and T3c; contract `gold-phase3.md` v0.5 (second chip set, sim_squad `horizon`, horizons on plan tables,
