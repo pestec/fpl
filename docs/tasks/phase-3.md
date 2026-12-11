@@ -102,8 +102,7 @@ identical), runtime on live data for 6 GWs (target < 60 s per team).
 **Acceptance:** FH gain ≥ 0 by construction; unavailable chips are flagged; the expiry warning
 fires when GW19 is in the horizon.
 
-## T5 — Simulate every plan (quant-researcher) — after T3b
-`sim/pipeline.py` / `sim/squad.py`: `sim_squad` per plan with paired deltas vs hold (contract §5).
+(T5: see the detailed spec in the 2026-12-11 section below.)
 
 ## T6 — Decision-run wiring + `make report` compute (backend-engineer) — after T4, T5
 Registry steps in contract §0 order; `make report [GW] [TEAM]` = a decision run per team, then the T8
