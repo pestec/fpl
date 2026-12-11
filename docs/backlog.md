@@ -195,3 +195,27 @@ Open with the owner; phase 3 does not depend on them.
 - source: progress.md 2026-12-10 Phase 2 gate accepted
 
 Not a registered worktree; 540 MB, mostly `.venv`; no unique work. tech-lead does not touch `.claude/`.
+
+### BL-017 — player faces
+- status: proposed
+- type: feature
+- priority: P2
+- phase: unscheduled
+- owner: frontend-engineer
+- added: 2026-12-10
+
+### BL-018 — teams logo
+- status: proposed
+- type: feature
+- priority: P2
+- phase: unscheduled
+- owner: frontend-engineer
+- added: 2026-12-10
+
+### BL-019 — press conference scrapper to know which players might not be avilable
+- status: proposed
+- type: feature
+- priority: P2
+- phase: unscheduled
+- owner: quant-researcher
+- added: 2026-12-10
