@@ -45,6 +45,7 @@ XI_BASIS = "xi"
 
 SIM_SQUAD_COLS: dict[str, pl.DataType] = {
     "team_id": pl.Int32,
+    "horizon": pl.Int32,
     "plan_id": pl.Utf8,
     "gw_from": pl.Int32,
     "gw_to": pl.Int32,
@@ -338,38 +339,61 @@ def squad_windows(result: SquadSim) -> list[tuple[int, int, np.ndarray, np.ndarr
     return windows
 
 
+def xi_summary(points: np.ndarray, bonus: np.ndarray) -> tuple[float, float, float, float]:
+    """(mean, p10, p50, p90) of XI points per sim: mean = mean(event points) + mean(expected
+    bonus); the quantiles (``inverted_cdf``) use whole event points only."""
+    q = np.quantile(integer_points(points), QUANTILES, method="inverted_cdf")
+    return float(points.mean() + bonus.mean()), float(q[0]), float(q[1]), float(q[2])
+
+
+def sim_squad_row(
+    team_id: int,
+    horizon: int,
+    plan_id: str,
+    gw_from: int,
+    gw_to: int,
+    points: np.ndarray,
+    bonus: np.ndarray,
+    hit_cost: int = 0,
+    paired: tuple[float, float, float] | None = None,
+) -> dict[str, Any]:
+    """One `gold.sim_squad` row (no run_id / inputs_hash). `paired` = (delta_vs_hold_mean,
+    beats_hold_pct, worse_than_hold_pct), None for the hold plan."""
+    mean, p10, p50, p90 = xi_summary(points, bonus)
+    delta, beats, worse = paired if paired is not None else (None, None, None)
+    return {
+        "team_id": team_id,
+        "horizon": horizon,
+        "plan_id": plan_id,
+        "gw_from": gw_from,
+        "gw_to": gw_to,
+        "xi_mean": mean,
+        "xi_p10": p10,
+        "xi_p50": p50,
+        "xi_p90": p90,
+        "delta_vs_hold_mean": delta,
+        "beats_hold_pct": beats,
+        "worse_than_hold_pct": worse,
+        "hit_cost": int(hit_cost),
+        "net_after_hits_mean": mean - int(hit_cost),
+        "model_version": MODEL_VERSION,
+    }
+
+
 def summarise_squad(
     result: SquadSim, team_id: int, n_sims: int, plan_id: str = HOLD
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
-    """(`sim_squad` rows, squad rows of `sim_hist`) without run_id / inputs_hash."""
+    """(`sim_squad` rows, squad rows of `sim_hist`) without run_id / inputs_hash.
+    `horizon` = the number of GWs simulated (``gw_to - gw_from + 1``)."""
     rows: list[dict[str, Any]] = []
     hist: list[pl.DataFrame] = []
     subject = f"{team_id}:{plan_id}"
+    horizon = result.gw_to - result.gw_from + 1
     for lo_gw, hi_gw, points, bonus in squad_windows(result):
         if points.shape != (n_sims,) or bonus.shape != (n_sims,):
             raise ValueError(f"window {lo_gw}-{hi_gw}: {points.shape} points, not ({n_sims},)")
-        ints = integer_points(points)
-        q = np.quantile(ints, QUANTILES, method="inverted_cdf")
-        mean = float(points.mean() + bonus.mean())
-        rows.append(
-            {
-                "team_id": team_id,
-                "plan_id": plan_id,
-                "gw_from": lo_gw,
-                "gw_to": hi_gw,
-                "xi_mean": mean,
-                "xi_p10": float(q[0]),
-                "xi_p50": float(q[1]),
-                "xi_p90": float(q[2]),
-                "delta_vs_hold_mean": None,
-                "beats_hold_pct": None,
-                "worse_than_hold_pct": None,
-                "hit_cost": 0,
-                "net_after_hits_mean": mean,
-                "model_version": MODEL_VERSION,
-            }
-        )
-        bins, counts = histogram(ints)
+        rows.append(sim_squad_row(team_id, horizon, plan_id, lo_gw, hi_gw, points, bonus))
+        bins, counts = histogram(integer_points(points))
         m = len(bins)
         hist.append(
             pl.DataFrame(

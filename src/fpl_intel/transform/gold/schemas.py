@@ -241,6 +241,7 @@ SIM_SQUAD = TableSpec(
     (
         _c("run_id", UTF8),
         _c("team_id", I32),
+        _c("horizon", I32, min_value=1),  # phase-3 v0.5: plans per horizon (T5)
         _c("plan_id", UTF8),
         *_ids("gw_from", "gw_to"),
         *_floats("xi_mean", "xi_p10", "xi_p50", "xi_p90"),
@@ -251,8 +252,15 @@ SIM_SQUAD = TableSpec(
         _c("net_after_hits_mean", F64),
         *_PROV,
     ),
-    ("run_id", "team_id", "plan_id", "gw_from", "gw_to"),
-    checks=(_ordered("xi_p10 <= xi_p50 <= xi_p90", "xi_p10", "xi_p50", "xi_p90"),),
+    ("run_id", "team_id", "horizon", "plan_id", "gw_from", "gw_to"),
+    checks=(
+        _ordered("xi_p10 <= xi_p50 <= xi_p90", "xi_p10", "xi_p50", "xi_p90"),
+        ("window inside the horizon", pl.col("gw_to") - pl.col("gw_from") < pl.col("horizon")),
+        (
+            "delta_vs_hold_mean is null exactly for hold",
+            (pl.col("plan_id") == "hold") == pl.col("delta_vs_hold_mean").is_null(),
+        ),
+    ),
 )
 
 

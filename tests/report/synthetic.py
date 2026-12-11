@@ -125,15 +125,15 @@ def make_inputs(team_id: int = 312597, risk_appetite: str = "balanced") -> Repor
     captain = _df(cap_rows, "captain")
 
     sq = [
-        {**run, "plan_id": "hold", "gw_from": GW, "gw_to": GW + 1, "xi_mean": 119.8,
+        {**run, "horizon": 2, "plan_id": "hold", "gw_from": GW, "gw_to": GW + 1, "xi_mean": 119.8,
          "xi_p10": 100.0, "xi_p50": 119.5, "xi_p90": 140.0, "delta_vs_hold_mean": None,
          "beats_hold_pct": None, "worse_than_hold_pct": None, "hit_cost": 0,
          "net_after_hits_mean": 119.8},
-        {**run, "plan_id": "p1", "gw_from": GW, "gw_to": GW + 1, "xi_mean": 121.35,
+        {**run, "horizon": 2, "plan_id": "p1", "gw_from": GW, "gw_to": GW + 1, "xi_mean": 121.35,
          "xi_p10": 101.5, "xi_p50": 121.0, "xi_p90": 142.25, "delta_vs_hold_mean": 1.55,
          "beats_hold_pct": 0.583, "worse_than_hold_pct": 0.417, "hit_cost": 0,
          "net_after_hits_mean": 121.35},
-        {**run, "plan_id": "p2", "gw_from": GW, "gw_to": GW + 1, "xi_mean": 123.0,
+        {**run, "horizon": 2, "plan_id": "p2", "gw_from": GW, "gw_to": GW + 1, "xi_mean": 123.0,
          "xi_p10": 100.0, "xi_p50": 122.0, "xi_p90": 146.0, "delta_vs_hold_mean": 3.2,
          "beats_hold_pct": 0.55, "worse_than_hold_pct": 0.45, "hit_cost": 4,
          "net_after_hits_mean": 119.0},
