@@ -49,6 +49,25 @@ def _team_ids(team: str | None) -> list[int]:
     return parse_team_ids(team) or [resolve_team_id(None)]
 
 
+def _log_predictions(run_id: str) -> int:
+    """Log the new projection run into `gold.predictions`; 1 on a real failure, else 0.
+
+    An ineligible run (for example created after the deadline) is only a warning.
+    """
+    from fpl_intel.learn.predlog import NotEligible, log_predictions
+
+    try:
+        path = log_predictions(run_id)
+    except NotEligible as exc:
+        log.warning("predictions not logged: %s", exc)
+        return 0
+    except Exception:
+        log.exception("logging predictions for %s failed", run_id)
+        return 1
+    print(f"predictions logged: {path.as_posix()}")
+    return 0
+
+
 def run_step(command: str, gw: int | None, team: str | None) -> int:
     steps = {name: registry.resolve(name) for name in STEPS_NEEDED[command]}
     if any(step is None for step in steps.values()):  # nothing written: no run, no failed row
@@ -77,7 +96,7 @@ def run_step(command: str, gw: int | None, team: str | None) -> int:
     if command == "project":
         return 0
 
-    failed = 0
+    failed = _log_predictions(run.run_id)
     for team_id in teams:
         decision = start_run(
             "decision",

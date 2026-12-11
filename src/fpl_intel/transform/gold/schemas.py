@@ -466,6 +466,46 @@ PHASE3_TABLES = (
     ENTRY_STATE, PLANS, PLAN_MOVES, LINEUP, CAPTAIN, CHIP_VALUES, TEMPLATE, CARD_RISK, PRICE_WATCH,
 )  # fmt: skip
 
+# --- phase 4 (docs/contracts/predictions.md): the prediction log (learn/predlog.py) -------------
+# Not a table a run writes: it is derived from a complete projection run after the fact.
+PREDICTIONS = TableSpec(
+    "predictions",
+    (
+        _c("run_id", UTF8),
+        *_ids("player_id", "gw", "club_id"),
+        _c("position", UTF8, choices=POSITIONS),
+        *_ids("target_gw", "lead"),
+        _c("n_fixtures", I32, min_value=1),
+        *_floats(
+            "xpts",
+            "pts_appearance",
+            "pts_goals",
+            "pts_assists",
+            "pts_clean_sheet",
+            "pts_goals_conceded",
+            "pts_saves",
+            "pts_dc",
+            "pts_bonus",
+            "pts_cards",
+            "xmins",
+        ),
+        _c("p_available", F64, prob=True),
+        _c("p60_any", F64, prob=True),
+        *(_c(n, F64, nullable=True) for n in ("sim_mean", "sim_p10", "sim_p50", "sim_p90")),
+        *(_c(n, F64, nullable=True, prob=True) for n in ("haul_pct", "blank_pct", "p_appear")),
+        _c("logged_at", TS),
+        _c("deadline_time", TS),
+        *_PROV,
+        _c("params_version", UTF8),
+    ),
+    ("run_id", "player_id", "gw"),
+    checks=(
+        ("lead == gw - target_gw", pl.col("lead") == pl.col("gw") - pl.col("target_gw")),
+        ("logged_at < deadline_time", pl.col("logged_at") < pl.col("deadline_time")),
+    ),
+)
+LOG_TABLES: dict[str, TableSpec] = {PREDICTIONS.name: PREDICTIONS}
+
 # Tables a run may write with RunContext.write (gold.runs is written by the run itself).
 GOLD_TABLES: dict[str, TableSpec] = {
     s.name: s
@@ -479,7 +519,7 @@ GOLD_TABLES: dict[str, TableSpec] = {
         *PHASE3_TABLES,
     )
 }
-ALL_TABLES: dict[str, TableSpec] = {"runs": RUNS, **GOLD_TABLES}
+ALL_TABLES: dict[str, TableSpec] = {"runs": RUNS, **GOLD_TABLES, **LOG_TABLES}
 
 # Which module's version fills `model_version` when the producer leaves the column out.
 MODEL_MODULE = {

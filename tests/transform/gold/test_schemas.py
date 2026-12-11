@@ -32,6 +32,8 @@ CONTRACT_PK = {
     "template": ("run_id", "player_id"),
     "card_risk": ("run_id", "player_id"),
     "price_watch": ("run_id", "player_id"),
+    # phase 4 (contract predictions s2): derived from a complete run, not written by a run
+    "predictions": ("run_id", "player_id", "gw"),
 }
 
 
@@ -45,7 +47,7 @@ def good_team_strength() -> pl.DataFrame:
 
 def test_specs_match_contract_keys() -> None:
     assert {n: s.pk for n, s in ALL_TABLES.items()} == CONTRACT_PK
-    assert set(GOLD_TABLES) == set(CONTRACT_PK) - {"runs"}
+    assert set(GOLD_TABLES) == set(CONTRACT_PK) - {"runs", "predictions"}
     with pytest.raises(GoldValidationError):
         table_spec("nope")
 

@@ -3,7 +3,7 @@
 # and sh (Linux cloud runs). Pipeline targets fail loudly until their phase implements them.
 
 .DEFAULT_GOAL := help
-.PHONY: help setup test test-fast lint fmt ingest ingest-team ingest-daily build project sim repro holdout scoreboard report grade backtest app
+.PHONY: help setup test test-fast lint fmt ingest ingest-team ingest-daily build project sim log-predictions repro holdout scoreboard report grade backtest app
 
 help:
 	@echo Targets:
@@ -18,6 +18,7 @@ help:
 	@echo   build      bronze to silver to gold features        (phase 1)
 	@echo   project    team ratings + player projections        (phase 2)
 	@echo   sim        Monte Carlo simulation                   (phase 2)
+	@echo   log-predictions  log a projection run into gold.predictions: make log-predictions RUN=<id> (default: latest eligible, next GW)
 	@echo   repro      GW13 model vs reference table, offline extract (phase 2; bonus.scale=0 profile; SETS="bonus.scale=1")
 	@echo   holdout    hold-out backtest GW6-12, read-only (SILVER= FROM= TO= SEED= OUT= SIMS= VARIANTS= BASELINE=)
 	@echo   scoreboard launch scoreboard vs ADR 0005, read-only (SILVER= BRONZE= FROM= TO= SEED= BOOT= EVAL= OUT=)
@@ -56,6 +57,8 @@ project:
 	uv run python -m fpl_intel.transform.gold.cli project $(if $(GW),--gw $(GW))
 sim:
 	uv run python -m fpl_intel.transform.gold.cli sim $(if $(GW),--gw $(GW)) $(if $(TEAM),--team $(TEAM))
+log-predictions:
+	uv run python -m fpl_intel.learn.predlog $(if $(RUN),--run $(RUN)) $(if $(GW),--gw $(GW))
 repro:
 	uv run python -m fpl_intel.models.reference_check --silver tests/fixtures/gw13 $(if $(SIMS),--sims $(SIMS)) $(if $(SEED),--seed $(SEED)) $(foreach s,$(SETS),--set $(s))
 holdout:

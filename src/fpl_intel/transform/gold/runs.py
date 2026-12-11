@@ -27,6 +27,7 @@ from fpl_intel.paths import data_dir, duckdb_path, silver_dir
 from fpl_intel.transform.gold import provenance
 from fpl_intel.transform.gold.schemas import (
     GOLD_TABLES,
+    LOG_TABLES,
     MODEL_MODULE,
     RUNS,
     GoldValidationError,
@@ -570,7 +571,7 @@ def refresh_views() -> list[str]:
         return names
     try:
         con.execute("CREATE SCHEMA IF NOT EXISTS gold")
-        for table in ("runs", *GOLD_TABLES):
+        for table in ("runs", *GOLD_TABLES, *LOG_TABLES):
             root = gold_dir() / table
             if not any(root.glob("run_id=*/part.parquet")):
                 continue
