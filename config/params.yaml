@@ -90,3 +90,8 @@ optimise:
   captain_candidates: 5
   time_limit_s: 60
   max_transfers_per_gw: 2  # search bound per GW for p1..p5 (wildcards are §6, not plans)
+  # Beam-search baseline (T10a, `optimise/beam.py`): the old method, kept only as the comparison
+  # baseline for the phase-3 gate (IP >= beam). Not the champion and not used by any plan.
+  beam:
+    beam_width: 10               # paths kept after each GW (plus the protected all-hold path)
+    candidates_per_position: 10  # buy candidates per position, top-N by remaining-horizon xpts
