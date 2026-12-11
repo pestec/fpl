@@ -358,7 +358,7 @@ def decision_run(proj: str, team_id: int = 312597, now=NOW, target_gw: int = 13)
 def squad_frame(team_id: int) -> pl.DataFrame:
     spec = ALL_TABLES["sim_squad"]
     row = {c.name: 1.0 for c in spec.cols if c.dtype == pl.Float64}
-    row.update(team_id=team_id, plan_id="hold", gw_from=13, gw_to=18, hit_cost=0)
+    row.update(team_id=team_id, horizon=6, plan_id="hold", gw_from=13, gw_to=18, hit_cost=0)
     row.update(delta_vs_hold_mean=None, beats_hold_pct=None, worse_than_hold_pct=None)
     cols = [c for c in spec.cols if c.name not in ("run_id", "model_version", "inputs_hash")]
     return pl.DataFrame([row], schema={c.name: c.dtype for c in cols})

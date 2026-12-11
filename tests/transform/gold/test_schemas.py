@@ -21,7 +21,7 @@ CONTRACT_PK = {
     "projections": ("run_id", "player_id", "fixture_id"),
     "sim_player": ("run_id", "player_id", "gw_from", "gw_to"),
     "sim_hist": ("run_id", "subject_type", "subject_id", "basis", "gw_from", "gw_to", "bin"),
-    "sim_squad": ("run_id", "team_id", "plan_id", "gw_from", "gw_to"),
+    "sim_squad": ("run_id", "team_id", "horizon", "plan_id", "gw_from", "gw_to"),
     # phase 3 (contract gold-phase3 s2-s7)
     "entry_state": ("run_id", "team_id"),
     "plans": ("run_id", "team_id", "plan_id", "gw"),
@@ -131,6 +131,7 @@ def test_nullable_prob_columns_allow_null_and_check_range() -> None:
     row = {
         "run_id": "r",
         "team_id": 1,
+        "horizon": 6,
         "plan_id": "hold",
         "gw_from": 13,
         "gw_to": 18,
@@ -249,6 +250,7 @@ def _sim_squad_frame(**override) -> pl.DataFrame:
     row = {
         "run_id": "r",
         "team_id": 1,
+        "horizon": 6,
         "plan_id": "hold",
         "gw_from": 13,
         "gw_to": 18,
