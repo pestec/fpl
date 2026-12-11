@@ -334,11 +334,8 @@ def test_full_market_700_players_six_gws():
     beam = beam_plans(squad, es, xp, prices, gws, RULES, p)
     elapsed = time.perf_counter() - t0
     check_invariants(beam, squad, prices, es, gws, p)
-    res = compare(squad, es, xp, prices, gws, RULES, p)
-    print(
-        f"700 players, 6 GWs: beam_plans {elapsed:.2f} s; compare: IP {res['ip_objective']:.3f}"
-        f" ({res['ip_seconds']:.1f} s), beam {res['beam_objective']:.3f}"
-        f" ({res['beam_seconds']:.2f} s), difference {res['difference']:.3f}"
-    )
-    assert res["beam_objective"] <= res["ip_objective"] + TOL
+    # Beam only: a full-market IP solve here (via compare) adds ~40 s of CPU and, under
+    # `pytest -n auto`, pushes the IP/chip wall-clock tests past their limits. Beam <= IP is
+    # covered by the seeded markets above.
+    print(f"700 players, 6 GWs: beam_plans {elapsed:.2f} s")
     assert elapsed < float(PARAMS["optimise"]["time_limit_s"])
