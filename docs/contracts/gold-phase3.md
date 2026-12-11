@@ -147,6 +147,17 @@ optimise:
 These are neutral starting values, not tuned results. Tuning them is backlog #5/#6 (challengers).
 
 ## 10. Changelog
+- **v0.5 (2026-12-11, tech-lead; specs in `docs/tasks/phase-3.md`)**:
+  - **§6 second chip set (T4b):** a horizon GW in a later half than `target_gw` has every chip available,
+    `expires_after_gw` = the season's last GW. `recommend` = `play` at most once per (chip, half).
+    New column `chip_values.solver_status Utf8 nullable` (`optimal`/`time_limit`; null for bboost/3xc).
+    `rules.chips.triple_captain_multiplier` (3) replaces the literal; TC extra = (mult − 2) × captain xpts.
+  - **§5 sim_squad (T5):** gains `horizon Int32`; PK `(run_id, team_id, horizon, plan_id, gw_from, gw_to)`.
+    Squads, captain and vice per GW come from `lineup`. Deltas and beats-hold are paired against the hold
+    of the same horizon, after hits; ties count in neither.
+  - **§3/§4 horizons (T3c):** `plans`, `plan_moves`, `lineup`, `captain` gain `horizon Int32` after `team_id`
+    in their PKs. H ∈ `config/team.yaml plan_horizons` ([3, 6, 9]); headline `headline_horizon` (6).
+    Hold rule: params `decision.hold_rule` (ADR 0003).
 - **v0.4 (2026-12-10)**: T3a merged (QA PASS after one BLOCK).
   - **§1 solver:** CBC in its **default serial mode, no threads option** (the bundled Windows CBC crashes
     with `-threads 1` once a problem branches; QA reproduced it). Determinism comes from building the
